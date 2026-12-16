@@ -80,8 +80,13 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Prepare local worker schedule credentials
+        run: |
+          cp supabase/ci/fixtures/local-worker-vault-secrets.sql supabase/migrations/202612020010_ci_worker_vault_secrets.sql
+          cp supabase/ci/fixtures/disable-local-worker-schedule.sql supabase/migrations/202612150001_ci_disable_worker_schedule.sql
+
       - name: Start local Supabase
-        run: npx --yes supabase@3.1.0 start
+        run: npx --yes supabase@3.1.0 start --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
 
       - name: Replay migrations
         run: npx --yes supabase@3.1.0 db reset

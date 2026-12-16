@@ -28,45 +28,49 @@ available but was not validated for this project.
 
 ## Safe isolated workflow
 
-The following PowerShell commands make a temporary Supabase work directory
-containing only config, migrations, SQL/Node tests, and functions. Before
-starting, edit `config.toml` **in that copy only** and change `project_id` to a
-unique value that has never been used on this Docker host.
+The worker migration requires three Vault entries before migration replay. For
+local database tests, use the dummy values in the test fixtures; never use
+hosted credentials. These commands create an isolated Supabase work directory
+containing only config, migrations, SQL tests, and templates:
 
 ```powershell
 # Run from the repository root.
 $testRoot = Join-Path $env:TEMP ("cyvora-supabase-test-" + [guid]::NewGuid().ToString("N"))
-New-Item -ItemType Directory -Path $testRoot | Out-Null
-Copy-Item .\supabase\config.toml $testRoot
-Copy-Item .\supabase\migrations, .\supabase\tests, .\supabase\functions -Destination $testRoot -Recurse
+$supabaseDir = Join-Path $testRoot "supabase"
+New-Item -ItemType Directory -Path $supabaseDir -Force | Out-Null
+foreach ($name in @("config.toml", "migrations", "tests", "templates", "seed.sql")) {
+    Copy-Item ".\supabase\$name" $supabaseDir -Recurse
+}
+Copy-Item ".\supabase\ci\fixtures\local-worker-vault-secrets.sql" `
+    (Join-Path $supabaseDir "migrations\202612020010_ci_worker_vault_secrets.sql")
+Copy-Item ".\supabase\ci\fixtures\disable-local-worker-schedule.sql" `
+    (Join-Path $supabaseDir "migrations\202612150001_ci_disable_worker_schedule.sql")
 
-# Manually edit only:
-#   $testRoot\config.toml
-# Change project_id to a unique disposable ID. Do not copy .temp, .branches,
-# .env files, or any production credentials.
-Set-Location $testRoot
-npx.cmd --yes supabase@3.1.0 start
-npx.cmd --yes supabase@3.1.0 status
-npx.cmd --yes supabase@3.1.0 db reset
-npx.cmd --yes supabase@3.1.0 test db
-npx.cmd --yes supabase@3.1.0 stop
+# Edit only the copied config.toml: assign a unique project_id and, if the
+# default database port is occupied, set [db].port and [db].shadow_port to
+# unused ports. Do not copy .temp, .branches, .env files, or real credentials.
+npx.cmd --yes supabase@3.1.0 start --workdir $testRoot --exclude gotrue,realtime,storage-api,imgproxy,kong,mailpit,postgrest,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+npx.cmd --yes supabase@3.1.0 db reset --workdir $testRoot
+npx.cmd --yes supabase@3.1.0 test db --workdir $testRoot
+npx.cmd --yes supabase@3.1.0 stop --workdir $testRoot
 ```
 
 `db reset` is destructive to the selected **local** database. Run it only
-after confirming the current directory is the isolated copy and its project
-ID is unique. Never add `--linked`, and never run against production.
-`supabase status` can print local API keys; redact them before sharing output.
-Stopping the stack does not authorize deleting Docker volumes. Preserve them
-unless the owner explicitly approves targeted cleanup.
+after confirming the copied config has a unique disposable project ID. Never
+add `--linked`, and never run against production. The fixture cleanup migration
+unschedules the test worker before pgTAP runs. Stopping the stack does not
+authorize deleting Docker volumes; preserve them unless the owner explicitly
+approves targeted cleanup.
 
 ## Current database validation
 
-- There are 38 ordered migrations in the current repository.
+- There are 42 ordered production migrations in the current repository.
 - The migrations require `pg_cron` for retention cleanup.
 - The SQL tests are pgTAP suites in `supabase/tests/`; fixtures are wrapped in
   transactions and rolled back.
-- On the latest isolated local run, all migrations replayed and 163 pgTAP
-  assertions passed. The current CI run also replays migrations and runs pgTAP.
+- On the latest isolated local run, all migrations replayed and 172 pgTAP
+  assertions passed. The CI workflow is configured to replay migrations and
+  run pgTAP with isolated dummy worker credentials.
 - See the [current test results](./CYVORA_BACKEND_TEST_RESULTS.md) for precise
   scope and the limitations of local/CI evidence. Neither verifies a hosted
   project.
@@ -82,6 +86,6 @@ php artisan test
 Pop-Location
 ```
 
-The latest recorded results are 127 Node tests and 30 Laravel tests (135
-assertions); CI has passed the Node/worker, Laravel, and database jobs. These
-results are not live hosted verification.
+The current local results are 137 Node tests and 62 Laravel tests (445
+assertions). These checks and the isolated database tests do not verify a
+hosted project.

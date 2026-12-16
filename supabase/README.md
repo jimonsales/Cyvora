@@ -44,20 +44,22 @@ workflow.
 
 ## Tests
 
-Final repository-local verification:
+Run database tests only in a disposable isolated project. The worker migration
+requires Vault credentials, so the isolated workflow copies dummy test
+fixtures into that temporary migration set and unschedules the test worker.
+Follow the [isolated local setup](../docs/SUPABASE_LOCAL_SETUP.md) rather than
+running `db reset` against the repository's configured local project.
 
 ```powershell
 node --experimental-strip-types --test supabase/tests/*.test.mjs
 
-npx.cmd --yes supabase@3.1.0 start
-npx.cmd --yes supabase@3.1.0 db reset
-npx.cmd --yes supabase@3.1.0 test db
-npx.cmd --yes supabase@3.1.0 stop
+npx.cmd --yes deno@2.9.6 check supabase/functions/family-invitations/index.ts supabase/functions/cyvora-api/index.ts supabase/functions/scam-intelligence/index.ts
 ```
 
-The current audit worktree passes 129 Supabase Node tests and a worker syntax
-check. A clean replay of all 39 migrations in an isolated local project passed
-all 172 pgTAP assertions across six SQL files. The local catalog check found
+The current worktree passes 137 Supabase Node tests, the worker syntax check,
+and the Deno Edge Function type-check. A clean replay of all 42 production
+migrations in an isolated local project passed all 172 pgTAP assertions across
+six SQL test files. The local catalog check found
 RLS enabled on all 110 public tables. Scan-job database coverage includes
 idempotency, ownership, cancellation, retries, expired-lease recovery, and
 result persistence, but does not exercise the worker-to-Edge runtime path.
@@ -73,11 +75,10 @@ node --check supabase/worker/background-worker.mjs
 npx.cmd --yes deno check supabase/functions/family-invitations/index.ts supabase/functions/cyvora-api/index.ts supabase/functions/scam-intelligence/index.ts
 ```
 
-The latest successful CI run for `6488c28` is
-[run 47030811212](https://github.com/XueShadow/Cyvora/actions/runs/47030811212);
-it passed the three jobs present at that commit. The Deno type-check job has
-since been added to the workflow and is pending CI verification. Use only a
-disposable local or isolated staging project; never use production credentials
+The GitHub Actions workflow runs the Node/worker checks, Edge Function
+type-check, Laravel tests, and isolated Supabase database tests. The Deno
+type-check and database migrations/pgTAP tests have passed locally; use only a
+disposable local or isolated staging project and never production credentials
 for automated tests.
 
 ## Database and function deployment
