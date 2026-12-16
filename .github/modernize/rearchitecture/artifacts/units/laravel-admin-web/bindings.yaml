@@ -1,0 +1,15 @@
+unit: laravel-admin-web
+bindings:
+  - type: route-declaration
+    name: "Laravel /admin route group"
+    source_loc: laravel/routes/web.php:12
+    target: "AuthController, DashboardController, ManagementController"
+    must_appear_in_target: true
+    notes: "Includes auth, MFA, password reset, dashboard, user/family/scans/intelligence/providers/audit/admin routes."
+  - type: middleware
+    name: "admin.auth, admin.permission, admin.reauth, admin.headers"
+    source_loc: laravel/bootstrap/app.php:19
+    target: "Laravel middleware aliases"
+    must_appear_in_target: true
+    notes: "Route declarations attach security headers, authentication, permissions, throttling and recent-MFA checks."
+runtime_config: []

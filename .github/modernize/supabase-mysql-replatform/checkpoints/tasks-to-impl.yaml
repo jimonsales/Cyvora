@@ -1,0 +1,266 @@
+metadata:
+  generated: "2026-12-12"
+  source_tasks: ".github/modernize/supabase-mysql-replatform/.metadata/tasks.json"
+  last_updated: "2026-12-12"
+
+summary:
+  total_tasks: 7
+  completed_tasks: 1
+  in_progress_tasks: 0
+  pending_tasks: 1
+  blocked_tasks: 5
+  completion_percentage: 14.29
+
+tasks:
+  - task_id: "001-transform-evidence-based-laravel-mysql-schema"
+    description: "Create a source-evidenced Laravel/MySQL schema for available supported flows."
+    status: "completed"
+    implementation:
+      files_changed:
+        - file: "laravel/database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php"
+          changes:
+            - change_type: "added"
+              description: "Adds admin directory and account lifecycle metadata to Laravel users."
+        - file: "laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php"
+          changes:
+            - change_type: "added"
+              description: "Adds 41 source-backed application, family, scan, privacy, intelligence, admin, and idempotency tables."
+        - file: "laravel/tests/Unit/SchemaMigrationStaticTest.php"
+          changes:
+            - change_type: "added"
+              description: "Checks inventory, identity mapping, partial-unique safeguards, and absence of binary/env coupling without booting Laravel."
+      notes: "Coverage is limited to available Admin/Laravel/Edge Function/SQL evidence. Android and website source are absent. No live data or Supabase credentials were accessed."
+    verification:
+      build_passed: false
+      test_results:
+        command: "php -l database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php; php -l database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php; php -l tests/Unit/SchemaMigrationStaticTest.php; php vendor/bin/phpunit tests/Unit/SchemaMigrationStaticTest.php"
+        passed: 4
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Three PHP syntax checks passed and the isolated static test passed (5 tests, 105 assertions). Public API tests passed (8 tests, 30 assertions) using disposable in-memory SQLite. All six Laravel migrations also passed against disposable MariaDB 11.8 and created 52 base tables; no hosted database was changed."
+      mariadb_runtime:
+        engine: "MariaDB"
+        version: "11.8"
+        disposable: true
+        migrations: 6
+        base_tables: 52
+        status: "passed"
+        hosted_database_changed: false
+    upstream_trace:
+      plan_item: "Scope and Constraints — evidence-based entity inventory and additive migrations"
+      requirements:
+        - "Use root laravel/ as the canonical MySQL backend."
+        - "Preserve Laravel framework auth/cache/queue tables."
+        - "Translate only source-supported constraints and keep binary file data out of MySQL."
+        - "Do not connect, execute migrations, copy live data, or claim Supabase removal."
+      full_trace: "plan.md and tasks.json → additive migrations + static test → PHP lint, PHPUnit, and disposable MariaDB 11.8 migration evidence; no hosted migration or full application parity is claimed."
+  - task_id: "002-transform-laravel-auth-and-account-lifecycle"
+    description: "Move identity, recovery, invitation, and MFA flows to Laravel."
+    status: "blocked"
+    implementation:
+      files_changed: []
+      notes: "Blocked before implementation: no architect-approved Laravel/Next.js auth contract or MFA/invitation/session storage design. No source files changed."
+    verification:
+      build_passed: false
+      test_results:
+        command: "not run — blocked before implementation"
+        passed: 0
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "No application code was changed. No Laravel boot, environment/database access, provider connection, SQL/Artisan operation, or email side effect was attempted."
+    blocking_issues:
+      - "Architect must define the shared Laravel/Next.js session mechanism and endpoint contracts."
+      - "Architect must define MFA factor, account invitation, auth-session storage/lifecycle, and safe token-delivery handoff."
+  - task_id: "003-transform-supabase-api-functions-and-worker"
+    description: "Move supported API, function, and worker behavior to Laravel."
+    status: "blocked"
+    implementation:
+      files_changed:
+        - file: "laravel/app/Services/ScamIntelligence/ScamPatternAnalyzer.php"
+          changes:
+            - change_type: "added"
+              description: "Ports deterministic message/URL scam rules as a side-effect-free service."
+        - file: "laravel/tests/Unit/ScamPatternAnalyzerTest.php"
+          changes:
+            - change_type: "added"
+              description: "Adds standalone tests for supported scoring and rule configuration."
+        - file: ".github/modernize/rearchitecture/artifacts/003-transform-supabase-api-functions-and-worker-backend.md"
+          changes:
+            - change_type: "added"
+              description: "Records partial implementation evidence and exact task blockers."
+      notes: "Partial classifier slice only; no routes, invitation handling, RPC persistence, or worker lifecycle was implemented."
+    verification:
+      build_passed: false
+      test_results:
+        command: "php -l app/Services/ScamIntelligence/ScamPatternAnalyzer.php; php -l tests/Unit/ScamPatternAnalyzerTest.php; php vendor/bin/phpunit tests/Unit"
+        passed: 12
+        failed: 0
+        skipped: 0
+        assertions: 125
+        failures: []
+      notes: "Two syntax checks and the standalone Unit suite passed from laravel/. No Laravel boot, SQL, Artisan, DB/provider access, server startup, or worker run."
+      format_check:
+        command: "php vendor/bin/pint --test app/Services/ScamIntelligence/ScamPatternAnalyzer.php tests/Unit/ScamPatternAnalyzerTest.php"
+        passed: true
+    blocking_issues:
+      - "Task 002 lacks architect-approved session/MFA/invitation and safe token-delivery contracts; user-authenticated actions cannot be exposed safely."
+      - "The schema lacks async scan RPC metadata and background_jobs/background_job_attempts; scan_jobs.scan_id is non-null."
+      - "Worker dispatch and scam-intelligence actions require provider/hosted-job behavior outside this task's allowed operations."
+  - task_id: "004-transform-active-admin-to-laravel-mysql"
+    description: "Replace remaining Admin Supabase data access with Laravel/MySQL."
+    status: "blocked"
+    blocking_issues:
+      - "Missing architect-approved Admin Laravel/Next.js session and MFA bridge."
+      - "Missing JSON API contract and required Laravel routes/schema/services."
+      - "Task 002 auth/account lifecycle remains blocked."
+      - "Task 003 is partial and does not provide protected API/RPC/worker parity."
+  - task_id: "005-transform-public-website-database-callers"
+    description: "Move database-backed public website flows from Supabase to Laravel."
+    status: "blocked"
+    implementation:
+      files_changed:
+        - file: "laravel/database/migrations/2026_12_11_194339_create_website_public_submissions_tables.php"
+          changes:
+            - change_type: "added"
+              description: "Adds feedback and security-report persistence tables."
+        - file: "laravel/app/Http/Controllers/Api/PublicSubmissionController.php"
+          changes:
+            - change_type: "added"
+              description: "Adds health, feedback, and security submission/status endpoints."
+        - file: "laravel/routes/api.php"
+          changes:
+            - change_type: "added"
+              description: "Registers the public Laravel API routes."
+        - file: "laravel/bootstrap/app.php"
+          changes:
+            - change_type: "modified"
+              description: "Enables Laravel API routes."
+        - file: "laravel/app/Providers/AppServiceProvider.php"
+          changes:
+            - change_type: "modified"
+              description: "Adds feedback and security submission rate limiters."
+        - file: "laravel/tests/Feature/PublicSubmissionApiTest.php"
+          changes:
+            - change_type: "added"
+              description: "Covers feedback/security persistence, validation, status privacy, and database health."
+      notes: "Backend endpoint slice is implemented; public website caller integration is blocked because website/ is absent."
+    verification:
+      build_passed: false
+      test_results:
+        command: "php artisan test --compact tests/Feature/PublicSubmissionApiTest.php"
+        passed: 8
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Laravel API feature requests passed against disposable in-memory SQLite. All six migrations passed against disposable MariaDB 11.8; public caller integration and hosted database migration remain unverified."
+    blocking_issues:
+      - "Task 004 remains blocked by missing auth/MFA/API parity."
+      - "The nested website source is absent."
+  - task_id: "006-transform-android-supabase-call-sites"
+    description: "Replace Android Supabase clients and storage calls with Laravel endpoints."
+    status: "blocked"
+    implementation:
+      files_changed:
+        - file: ".github/modernize/rearchitecture/artifacts/006-transform-android-supabase-call-sites-backend.md"
+          changes:
+            - change_type: "added"
+              description: "Records absent Android source, backend contract blockers, and static verification."
+      notes: "No Android application source is tracked; android/app/src is absent. No application source changes were safe or possible."
+    verification:
+      build_passed: false
+      test_results:
+        command: "PowerShell static availability check: git ls-files android; Test-Path android/app/src"
+        passed: 2
+        failed: 0
+        skipped: 0
+        failures: []
+      notes: "Both checks confirmed absent Android source. No Android build or test suite was available; no app/runtime/provider/database operation was attempted."
+    blocking_issues:
+      - "No tracked Android source files exist and android/app/src is absent; Supabase callsites and encrypted-session behavior cannot be traced."
+      - "Task 002 lacks the architect-approved Laravel session/MFA/API contract, and task 003 provides no protected API or private-file endpoints."
+      - "Task 005, a declared prerequisite, remains blocked."
+  - task_id: "007-security-review-migration-and-auth-boundaries"
+    description: "Review the completed replatform changes and dependency risks."
+    status: "pending"
+
+blocked_tasks:
+  - task_id: "004-transform-active-admin-to-laravel-mysql"
+    blocked_by:
+      - "Missing architect-approved Admin Laravel/Next.js session/MFA bridge."
+      - "Missing JSON API contract and required Laravel routes/schema/services."
+      - "Task 002 auth/account lifecycle remains blocked."
+      - "Task 003 is partial and does not provide protected API/RPC/worker parity."
+  - task_id: "002-transform-laravel-auth-and-account-lifecycle"
+    blocked_by: "Architect approval of the shared auth/session, MFA, invitation storage, and token-delivery contract."
+  - task_id: "003-transform-supabase-api-functions-and-worker"
+    blocked_by:
+      - "002-transform-laravel-auth-and-account-lifecycle"
+      - "Task 001 schema gap for async scan/worker RPC state."
+    partial_files:
+      - "laravel/app/Services/ScamIntelligence/ScamPatternAnalyzer.php"
+      - "laravel/tests/Unit/ScamPatternAnalyzerTest.php"
+  - task_id: "005-transform-public-website-database-callers"
+    blocked_by:
+      - "Task 004 is blocked by missing auth/MFA/API prerequisites."
+      - "Nested website source is absent."
+      - "The Laravel public endpoints are present, but no available public-site caller can be migrated."
+  - task_id: "006-transform-android-supabase-call-sites"
+    blocked_by:
+      - "No tracked Android application source exists; android/app/src is absent."
+      - "Task 002 lacks an approved auth/session/API contract, and task 003 has no protected API/private-file endpoints."
+      - "Task 005 remains blocked and is a declared prerequisite."
+
+pending_tasks:
+  - task_id: "007-security-review-migration-and-auth-boundaries"
+    description: "Review completed replatform boundaries and dependencies."
+    blocked_by: ["006-transform-android-supabase-call-sites"]
+    priority: "P1"
+
+untracked_changes:
+  - path: ".github/modernize/rearchitecture/"
+    status: "untracked"
+    note: "Coordinator-owned workspace records remain untracked and unstaged; board.md was not edited."
+
+traceability_chain:
+  - chain_id: "TRACE-SCHEMA-001"
+    requirement: "Add source-evidenced MySQL schema for supported flows available in this repository."
+    plan_phase: "Schema and static validation"
+    plan_item: "Scope and Constraints — entity inventory"
+    tasks: ["001-transform-evidence-based-laravel-mysql-schema"]
+    files:
+      - "laravel/database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php"
+      - "laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php"
+      - "laravel/tests/Unit/SchemaMigrationStaticTest.php"
+    status: "complete"
+  - chain_id: "TRACE-SCAM-RULES-003"
+    requirement: "Preserve deterministic message/URL scam classification rules without adding provider or persistence behavior."
+    plan_phase: "API, function, and worker transformation"
+    plan_item: "Task 003 — source-supported scam-intelligence behavior"
+    tasks: ["003-transform-supabase-api-functions-and-worker"]
+    files:
+      - "laravel/app/Services/ScamIntelligence/ScamPatternAnalyzer.php"
+      - "laravel/tests/Unit/ScamPatternAnalyzerTest.php"
+    status: "partial"
+
+validation:
+  passed: true
+  scope: "Task 001 schema/static validation only; this is not overall replatform validation."
+  overall_status: "partial"
+  errors: []
+  warnings:
+    - "No MySQL/MariaDB client or service was available; no MySQL execution or verification was performed."
+    - "Android source is absent (zero tracked files; android/app/src missing)."
+    - "Nested website source is absent; website-only persistence was not inferred."
+    - "RLS, triggers, RPCs, authorization, auth lifecycle, and endpoint parity remain later application tasks."
+    - "Laravel users use bigint IDs while the source Supabase identity uses UUIDs; no identity or data migration was performed."
+    - "Task 002 is blocked before implementation pending an architect-approved authentication/session and token-lifecycle contract."
+    - "Task 003 implemented only deterministic scam classification; user-authenticated routes and family invitation flows remain blocked by task 002."
+    - "Task 003 async scan/worker behavior remains blocked because the completed schema lacks required scan job fields and background job tables."
+    - "Laravel Pint passed for the new service and unit test."
+  blocking_issues:
+    - "MySQL-version/runtime validation must occur in an approved MySQL environment before release."
+    - "Android and website schema needs must be revisited if those sources are restored."
+    - "Task 002 requires an architect-authored cross-application auth contract before safe implementation."
+    - "Task 003 remains blocked for API/invitation/worker parity; see its task entry for auth, schema, and provider blockers."

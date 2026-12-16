@@ -1,0 +1,9 @@
+unit: admin-family-detail-page
+bindings:
+  - type: route-declaration
+    name: "Next.js dynamic App Router page"
+    source_loc: admin/src/app/(panel)/families/[familyId]/page.tsx:14
+    target: "FamilyDetailsPage"
+    must_appear_in_target: true
+    notes: "Loads membership, invitation timestamps and aggregated security events in parallel."
+runtime_config: []

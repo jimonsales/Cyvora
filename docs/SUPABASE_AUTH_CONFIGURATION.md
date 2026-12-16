@@ -31,11 +31,16 @@ In Dashboard → **Authentication → Providers → Email**:
   accounts. Keep confirmation enforcement enabled in production.
 - Configure a verified sender and production SMTP provider. For production
   delivery, configure SPF/DKIM and monitor provider failures/rate limits.
-- Keep the confirmation and password-recovery templates on Supabase's
-  confirmation flow (for example `{{ .ConfirmationURL }}`) so Supabase
-  validates the one-time token and applies the request's allowed redirect.
-  Do not place access tokens, refresh tokens, OTPs, or MFA secrets in custom
-  application URLs.
+- Set the confirmation OTP length to six digits. The Android signup flow
+  verifies the `SIGNUP` OTP type, so the Confirm signup template must display
+  `{{ .Token }}`. The branded HTML template is
+  `supabase/templates/signup-confirmation.html`; the subject and template path
+  are also configured for local Supabase in `supabase/config.toml`.
+- For the hosted project, copy the subject and HTML into Dashboard →
+  **Authentication → Email Templates → Confirm signup**. The local CLI config
+  does not update hosted email settings. Keep password recovery on Supabase's
+  PKCE confirmation-link flow and do not put access tokens, refresh tokens,
+  OTPs, or MFA secrets in custom application URLs.
 - Set password policy to at least 12 characters and an appropriate complexity
   policy consistent with the Flutter rule (12+ characters and at least three
   of uppercase/lowercase/number/symbol). Server policy is authoritative.
@@ -71,10 +76,11 @@ server-side secret storage only.
 
 Use an isolated, disposable Supabase project and test accounts only:
 
-1. Register an account; verify confirmation and that no session is treated as
-   authenticated before confirmation.
-2. Open the confirmation link on Android and Web; verify the exact redirect and
-   same-browser PKCE behavior.
+1. Register an account; verify the email displays a six-digit code and that no
+   session is treated as authenticated before confirmation.
+2. Enter the signup code in the Android app; verify valid, expired, and reused
+   codes are handled correctly. Test password-recovery links separately for
+   the exact redirect and same-browser PKCE behavior.
 3. Request resend/reset for both known and unknown addresses; verify identical
    user-facing responses and inspect provider delivery logs separately.
 4. Test expired, reused, malformed, and cross-browser links. Confirm a normal

@@ -1,0 +1,9 @@
+unit: admin-section-page
+bindings:
+  - type: route-declaration
+    name: "Next.js dynamic App Router page"
+    source_loc: admin/src/app/(panel)/[section]/page.tsx:14
+    target: "SectionRoute"
+    must_appear_in_target: true
+    notes: "Dynamic path and query-string values are passed to SectionPage."
+runtime_config: []

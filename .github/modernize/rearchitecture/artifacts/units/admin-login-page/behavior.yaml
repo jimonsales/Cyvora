@@ -1,0 +1,14 @@
+unit: admin-login-page
+side_effects: []
+branches:
+  - source_loc: admin/src/app/login/page.tsx:10
+    condition: "An authenticated session exists and the session is not marked expired."
+    behavior: "Redirect to the Admin dashboard."
+    must_preserve: true
+  - source_loc: admin/src/app/login/page.tsx:12
+    condition: "The session is pending MFA, reauthentication, or MFA enrollment."
+    behavior: "Render the matching AuthPanel mode and pending enrollment/factor state."
+    must_preserve: true
+error_paths: []
+concurrency:
+  model: event-loop

@@ -1,0 +1,9 @@
+unit: supabase-cyvora-api
+commit: false
+candidate_splits:
+  - id: supabase/functions/cyvora-api/index.ts:136-761
+    drivers: [concern_split, data_ownership_split]
+    rationale: "One action handler combines scans, user devices, alerts, privacy requests, incidents, family membership and consent."
+    source_slice:
+      file: supabase/functions/cyvora-api/index.ts
+      lines: [136, 761]

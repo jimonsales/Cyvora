@@ -1,0 +1,214 @@
+units:
+  - name: admin-login-page
+    trigger: page
+    trigger_detail: "GET /login"
+    source_anchors:
+      - path: admin/src/app/login/page.tsx
+        line: 5
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: admin-auth-api
+        via: "login form submits to /api/auth/{action}"
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession]
+  - name: admin-password-recovery-page
+    trigger: page
+    trigger_detail: "GET /forgot-password"
+    source_anchors:
+      - path: admin/src/app/forgot-password/page.tsx
+        line: 6
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: admin-auth-api
+        via: "password recovery request"
+    shared_refs: []
+  - name: admin-password-reset-page
+    trigger: page
+    trigger_detail: "GET /password/reset"
+    source_anchors:
+      - path: admin/src/app/password/reset/page.tsx
+        line: 6
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: admin-auth-api
+        via: "password reset submission"
+    shared_refs: []
+  - name: admin-dashboard-page
+    trigger: page
+    trigger_detail: "GET /"
+    source_anchors:
+      - path: admin/src/app/(panel)/page.tsx
+        line: 4
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession]
+      - module: next-admin-authorization
+        used_fields: [requireAdminPage]
+      - module: next-admin-data-rest
+        used_fields: [selectPage, exactCount]
+      - module: next-admin-types
+        used_fields: [canRole]
+  - name: admin-section-page
+    trigger: page
+    trigger_detail: "GET /{section}"
+    source_anchors:
+      - path: admin/src/app/(panel)/[section]/page.tsx
+        line: 14
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession]
+      - module: next-admin-authorization
+        used_fields: [requireAdminPage]
+      - module: next-admin-data-rest
+        used_fields: [selectPage, exactCount, callAdminFunction]
+      - module: next-admin-types
+        used_fields: [canRole]
+  - name: admin-family-detail-page
+    trigger: page
+    trigger_detail: "GET /families/{familyId}"
+    source_anchors:
+      - path: admin/src/app/(panel)/families/[familyId]/page.tsx
+        line: 14
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on:
+      - unit: admin-mutation-api
+        via: "family invitation revoke form"
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession]
+      - module: next-admin-authorization
+        used_fields: [requireAdminPage]
+      - module: next-admin-data-rest
+        used_fields: [selectPage]
+      - module: next-admin-audit
+        used_fields: [recordAudit]
+  - name: admin-auth-api
+    trigger: api
+    trigger_detail: "POST /api/auth/{action}"
+    source_anchors:
+      - path: admin/src/app/api/auth/[action]/route.ts
+        line: 436
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession, writeSession, clearSession]
+      - module: next-admin-authorization
+        used_fields: [requireAdmin]
+      - module: next-admin-types
+        used_fields: [canRole]
+  - name: admin-mutation-api
+    trigger: api
+    trigger_detail: "POST /api/admin/{...path}"
+    source_anchors:
+      - path: admin/src/app/api/admin/[...path]/route.ts
+        line: 16
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: next-admin-session
+        used_fields: [readSession]
+      - module: next-admin-authorization
+        used_fields: [requireAdminApi]
+      - module: next-admin-data-rest
+        used_fields: [supabaseRequest]
+      - module: next-admin-audit
+        used_fields: [recordAudit]
+      - module: next-admin-types
+        used_fields: [canRole]
+  - name: laravel-admin-web
+    trigger: route
+    trigger_detail: "GET/POST /admin/*"
+    source_anchors:
+      - path: laravel/routes/web.php
+        line: 12
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: supabase-admin-repository
+        used_fields: [overview, users, families, scans, reports, auditLogs]
+      - module: supabase-admin-client
+        used_fields: [signIn, updateAuthUser, insert]
+  - name: laravel-public-api
+    trigger: route
+    trigger_detail: "GET/POST /api/public/*"
+    source_anchors:
+      - path: laravel/routes/api.php
+        line: 6
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs: []
+  - name: admin-provisioning-cli
+    trigger: cli
+    trigger_detail: "php artisan admin:provision {email} {role}"
+    source_anchors:
+      - path: laravel/app/Console/Commands/Admin/ProvisionAdmin.php
+        line: 13
+    exported_signature: []
+    dynamic_entrypoints:
+      - target: App\Console\Commands\Admin\ProvisionAdmin
+        mechanism: convention
+        source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:13
+    depends_on: []
+    shared_refs:
+      - module: supabase-admin-repository
+        used_fields: [userByEmail]
+      - module: supabase-admin-client
+        used_fields: [updateAuthUser, insert]
+  - name: supabase-cyvora-api
+    trigger: api
+    trigger_detail: "POST /functions/v1/cyvora-api"
+    source_anchors:
+      - path: supabase/functions/cyvora-api/index.ts
+        line: 118
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: edge-mfa-auth
+        used_fields: [mfaBlockReason]
+      - module: edge-request-body
+        used_fields: [readJsonObjectBody]
+  - name: supabase-family-invitations
+    trigger: api
+    trigger_detail: "POST /functions/v1/family-invitations"
+    source_anchors:
+      - path: supabase/functions/family-invitations/index.ts
+        line: 118
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: edge-mfa-auth
+        used_fields: [mfaBlockReason]
+      - module: edge-request-body
+        used_fields: [readJsonObjectBody]
+  - name: supabase-scam-intelligence
+    trigger: api
+    trigger_detail: "POST /functions/v1/scam-intelligence"
+    source_anchors:
+      - path: supabase/functions/scam-intelligence/index.ts
+        line: 1956
+    exported_signature: []
+    dynamic_entrypoints: []
+    depends_on: []
+    shared_refs:
+      - module: edge-mfa-auth
+        used_fields: [mfaBlockReason]
+      - module: edge-request-body
+        used_fields: [readJsonObjectBody]

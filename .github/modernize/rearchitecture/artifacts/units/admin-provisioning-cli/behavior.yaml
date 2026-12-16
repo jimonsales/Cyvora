@@ -1,0 +1,21 @@
+unit: admin-provisioning-cli
+side_effects:
+  - source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:43
+    effect: "Writes started, failed or succeeded audit rows around a server-assigned administrator role change."
+    must_preserve: true
+  - source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:50
+    effect: "Updates app_metadata.role for an existing verified Supabase account."
+    must_preserve: true
+branches:
+  - source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:22
+    condition: "Role, email or verified target account is invalid."
+    behavior: "Reject provisioning with a non-success exit status."
+    must_preserve: true
+error_paths:
+  - source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:52
+    trigger: "Supabase rejects the role assignment."
+    outcome: "Write failed audit state and return command failure."
+    contract: "Non-zero CLI exit code; no success message."
+    must_preserve: true
+concurrency:
+  model: sync

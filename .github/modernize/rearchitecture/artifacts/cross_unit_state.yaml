@@ -1,0 +1,29 @@
+flows:
+  - name: "Next.js Admin encrypted session"
+    medium: cookie
+    key: "__Host-cyvora_admin_session"
+    writer:
+      unit: admin-auth-api
+      source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    reader:
+      unit: admin-dashboard-page
+      source_loc: admin/src/lib/admin/session.ts:40
+    pairing: matched
+    must_preserve: true
+    must_confirm: null
+    verification_hint: "Integration test: login establishes the protected cookie; logout clears it; protected page accepts only a valid session."
+    notes: "Authenticated cookie state is distinct from Laravel's PHP-session state."
+  - name: "Supabase identity and MFA claims"
+    medium: jwt-claim
+    key: "sub, app_metadata.role, aal"
+    writer:
+      unit: admin-auth-api
+      source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    reader:
+      unit: admin-mutation-api
+      source_loc: admin/src/lib/admin/auth.ts:41
+    pairing: external-writer
+    must_preserve: true
+    must_confirm: runtime
+    verification_hint: "Verify login, role revocation, suspension, verified-factor and AAL2 enforcement against the new identity provider before cutover."
+    notes: "Claims are issued by Supabase Auth, not by the Edge Function; the writer is external to this repository unit."

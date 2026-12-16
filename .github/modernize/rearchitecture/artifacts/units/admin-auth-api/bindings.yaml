@@ -1,0 +1,15 @@
+unit: admin-auth-api
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router POST catch-all"
+    source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    target: "POST /api/auth/{action}"
+    must_appear_in_target: true
+    notes: "Action schema, cookie/session mutation and security checks are server-side."
+runtime_config:
+  - key: "Supabase server credentials and Admin session encryption key"
+    source_loc: admin/src/lib/admin/supabase.ts:1
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Exact deployment values are external; do not read secrets or copy them into source."

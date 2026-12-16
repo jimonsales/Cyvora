@@ -1,0 +1,41 @@
+﻿project:
+  scope_path: "."
+  loc: 25011
+  languages: [PHP, TypeScript, JavaScript]
+  git: true
+  structure:
+    admin: "Next.js administration frontend"
+    android: "Android client"
+    docs: "Documentation"
+    laravel: "Authoritative Laravel backend"
+    supabase: "Supabase project assets"
+  notes: "Requested task is narrowly scoped to an evidence-based Laravel/MySQL schema migration; static and disposable-test validation only."
+assessment:
+  change_type: rewrite
+  rationale: |
+    Planned replatform task replaces the existing Supabase-backed persistence schema with Laravel/MySQL schema while preserving supported flows. Scope is limited to Laravel database migrations and truthful project records.
+  transformations:
+    - fromStack: "Supabase/PostgreSQL"
+      toStack: "Laravel/MySQL"
+      toStackVersion: "MySQL canonical; version per existing project plan"
+  grouping_needed: false
+  deep_planning: false
+progress_sync:
+  run_id: 5b83bbe6-eae1-445f-9348-b7e4f3d78890
+  grouping_mode: none
+  execution_mode: all-at-once
+  plan_start_time: 2026-12-11T20:03:03Z
+  plan_completed_time: 2026-12-11T20:16:09Z
+  execution_start_time: 2026-12-11T20:03:03Z
+  execution_completed_time: null
+  validation_start_time: 2026-12-11T20:03:03Z
+  validation_completed_time: null
+  total_phases: 2
+  completed_phases: 1
+  total_modules: 6
+  completed_modules: 1
+  total_tasks: 6
+  completed_tasks: 2
+  total_commits: 70
+  build_verified: false
+  test_verified: false

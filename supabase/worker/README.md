@@ -1,41 +1,37 @@
 # Cyvora background worker
 
-The worker polls `background_jobs` through Supabase RPCs using a service-role
-credential. It must run outside Flutter and outside ordinary Edge Function
-requests.
+Production background processing uses the authenticated `cyvora-worker` Edge
+Function, invoked by `pg_cron` through `pg_net`. The worker token is checked by
+the function itself; it is stored in Supabase Function Secrets and Vault, never
+in the Android app or source control. FCM service-account credentials and the
+push-token encryption key are also server-side secrets.
 
-Supported job types:
+The user-facing Edge Functions verify bearer tokens in their handlers with
+Supabase Auth. Their gateway JWT check is disabled to support Supabase signing
+key rotation without accepting unauthenticated user actions.
 
-- `delete_expired_scan_history`
-- `delete_expired_notification_scan_idempotency`
-- `prune_threat_lookup_cache`
-- `prune_analysis_data`
-- `notification_delivery`
+The Node container worker in this directory is a legacy implementation. Do not
+deploy or run it against production: it expects the former notification payload
+format and does not decrypt the private token records introduced for the Edge
+worker. The database migration `202612030003_supabase_worker_fcm.sql` installs
+the production schedule and securely queues delivery IDs rather than device
+tokens.
 
-The notification processor supports Firebase Cloud Messaging HTTP v1.
+Production jobs supported by the Edge worker:
 
-Required environment variables:
+- scan and analysis data maintenance
+- asynchronous full scans and completion alerts
+- FCM notification delivery
 
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `CYVORA_WORKER_ID` (optional)
-- `CYVORA_WORKER_POLL_MS` (optional)
-- `CYVORA_WORKER_LEASE_SECONDS` (optional)
-- `FCM_SERVICE_ACCOUNT_JSON` (only for notification delivery)
+Required Supabase Function Secrets:
 
-Never place the service-role key or FCM service-account private key in Flutter,
-Git, Edge Function source, or worker logs.
+- `CYVORA_WORKER_CRON_TOKEN`
+- `CYVORA_PUSH_TOKEN_ENCRYPTION_KEY`
+- `FCM_SERVICE_ACCOUNT_JSON`
 
-Build and run locally:
-
-```powershell
-docker build -t cyvora-background-worker ./supabase/worker
-docker run --rm `
-  -e SUPABASE_URL=$env:SUPABASE_URL `
-  -e SUPABASE_SERVICE_ROLE_KEY=$env:SUPABASE_SERVICE_ROLE_KEY `
-  cyvora-background-worker
-```
-
-Deploy one or more workers to a managed container platform with at least one
-healthy replica. Monitor RPC failures, job lease expiry, retry counts, and
-dead-letter/maximum-attempt rows.
+The worker uses Supabase's default secret key and publishable key from the
+runtime key maps, with legacy environment variables retained only as a local
+development fallback. The cron job also reads the project URL, worker token,
+and publishable project API key from Vault. Never place a Supabase secret key,
+FCM private key, or decrypted device token in Android, Git, logs, or
+background-job payloads.

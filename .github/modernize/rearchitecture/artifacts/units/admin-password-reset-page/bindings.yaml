@@ -1,0 +1,9 @@
+unit: admin-password-reset-page
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router page"
+    source_loc: admin/src/app/password/reset/page.tsx:6
+    target: "ResetPasswordPage"
+    must_appear_in_target: true
+    notes: "Renders the reset form; token validation and password update are handled by the auth API unit."
+runtime_config: []

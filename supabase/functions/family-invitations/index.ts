@@ -4,6 +4,7 @@ import {
 } from 'https://esm.sh/@supabase/supabase-js@2.49.8';
 import { mfaBlockReason } from '../_shared/mfa-auth.ts';
 import { readJsonObjectBody } from '../_shared/request-body.ts';
+import { getSupabaseServiceKey } from '../_shared/supabase-keys.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -57,7 +58,7 @@ async function handleRequest(request: Request) {
   }
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const serviceRoleKey = getSupabaseServiceKey();
   if (!supabaseUrl || !serviceRoleKey) {
     console.error('Family invitations: Supabase environment is incomplete.');
     return jsonResponse(500, { error: 'Invitation service is not configured.' });

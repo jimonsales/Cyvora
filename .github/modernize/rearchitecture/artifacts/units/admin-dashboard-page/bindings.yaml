@@ -1,0 +1,9 @@
+unit: admin-dashboard-page
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router protected page"
+    source_loc: admin/src/app/(panel)/page.tsx:4
+    target: "HomePage"
+    must_appear_in_target: true
+    notes: "Panel layout also enforces authentication before rendering."
+runtime_config: []

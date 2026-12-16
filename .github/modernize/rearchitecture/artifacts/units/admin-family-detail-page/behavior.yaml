@@ -1,0 +1,22 @@
+unit: admin-family-detail-page
+side_effects:
+  - source_loc: admin/src/app/(panel)/families/[familyId]/page.tsx:29
+    effect: "Write a successful audit event after loading family security details."
+    must_preserve: true
+branches:
+  - source_loc: admin/src/app/(panel)/families/[familyId]/page.tsx:17
+    condition: "familyId is not a UUID."
+    behavior: "Return not-found."
+    must_preserve: true
+  - source_loc: admin/src/app/(panel)/families/[familyId]/page.tsx:27
+    condition: "No family members are returned."
+    behavior: "Return not-found."
+    must_preserve: true
+error_paths:
+  - source_loc: admin/src/app/(panel)/families/[familyId]/page.tsx:15
+    trigger: "The identity lacks families.view or cannot satisfy Admin MFA checks."
+    outcome: "Reject or redirect; do not expose family membership or security events."
+    contract: "Protected family detail response."
+    must_preserve: true
+concurrency:
+  model: event-loop

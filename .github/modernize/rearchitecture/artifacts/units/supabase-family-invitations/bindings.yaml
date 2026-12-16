@@ -1,0 +1,15 @@
+unit: supabase-family-invitations
+bindings:
+  - type: route-declaration
+    name: "Supabase Edge Function"
+    source_loc: supabase/functions/family-invitations/index.ts:118
+    target: "POST /functions/v1/family-invitations"
+    must_appear_in_target: true
+    notes: "Uses service-role client only after verifying the caller's access token and MFA."
+runtime_config:
+  - key: "SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY"
+    source_loc: supabase/functions/family-invitations/index.ts:47
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Server-only service role credential."

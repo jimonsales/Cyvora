@@ -1,0 +1,113 @@
+contracts:
+  - name: "Next.js Admin auth action endpoint"
+    unit: admin-auth-api
+    type: rest
+    stability: must_preserve
+    source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    contract:
+      method: POST
+      path: "/api/auth/{action}"
+      request: "Action-specific JSON body; login, MFA enrollment/challenge, reauthentication, recovery, reset, refresh, logout."
+      response: "Action-specific JSON result; encrypted HttpOnly session cookie carries auth state."
+      error: "JSON error with HTTP status; invalid credentials/MFA and unavailable Supabase are distinct."
+      auth: "Supabase credentials/tokens; MFA AAL2 and recent-MFA checks for sensitive paths."
+    target_contract:
+      method: "Laravel-owned authentication and account-lifecycle routes consumed by Next.js."
+      notes: "Preserve action semantics and status/error meaning; exact route names and cross-app session format require an approved contract."
+    semantic_divergence: []
+  - name: "Next.js Admin mutation endpoint"
+    unit: admin-mutation-api
+    type: rest
+    stability: must_preserve
+    source_loc: admin/src/app/api/admin/[...path]/route.ts:16
+    contract:
+      method: POST
+      path: "/api/admin/{...path}"
+      request: "Action-specific JSON payload with strict Zod validation."
+      response: "JSON success/message or structured error; mutations write audit events."
+      error: "Auth, permission, recent-MFA, origin, validation, conflict and upstream failures have distinct status."
+      auth: "HttpOnly Admin session, role/permission and fresh MFA for sensitive actions."
+    target_contract:
+      method: "Laravel-backed Admin mutation endpoints preserving authorization and audit semantics."
+      notes: "Exact target route mapping is a design decision; do not infer it from the catch-all source path."
+    semantic_divergence: []
+  - name: "Laravel public submission API"
+    unit: laravel-public-api
+    type: rest
+    stability: must_preserve
+    source_loc: laravel/routes/api.php:6
+    contract:
+      method: "GET/POST"
+      path: "/api/public/health, /feedback, /security"
+      request: "Strict JSON fields for feedback/security; status lookup by UUID query parameter."
+      response: "Health {status}; submission {id,status} with 202; status response omits submitted content/contact."
+      error: "400 malformed ID, 404 unknown ID, 422 invalid payload, 429 rate limited, 503 database unavailable."
+      auth: "Public; route-level rate limits."
+    target_contract:
+      method: "Existing Laravel public API routes and JSON DTOs."
+      notes: "Keep response shape and privacy behavior for callers when their source is available."
+    semantic_divergence: []
+  - name: "Cyvora application Edge Function"
+    unit: supabase-cyvora-api
+    type: rest
+    stability: must_preserve
+    source_loc: supabase/functions/cyvora-api/index.ts:118
+    contract:
+      method: POST
+      path: "/functions/v1/cyvora-api"
+      request: "Bearer Supabase access token plus JSON {action,...}; 32 KiB maximum."
+      response: "Action-specific JSON for scans, profile, devices, alerts, privacy, incidents and families."
+      error: "401 invalid/missing session; 403 MFA; 400 invalid action/input; action-specific 409/429/503; generic 500."
+      auth: "Supabase JWT user lookup and MFA assurance."
+    target_contract:
+      method: "Laravel API endpoints preserving each source action's request, response, authorization and error behavior."
+      notes: "Exact target URLs and token contract remain for design; do not treat source action strings as Laravel route names."
+    semantic_divergence: []
+  - name: "Family invitation Edge Function"
+    unit: supabase-family-invitations
+    type: rest
+    stability: must_preserve
+    source_loc: supabase/functions/family-invitations/index.ts:118
+    contract:
+      method: POST
+      path: "/functions/v1/family-invitations"
+      request: "Bearer Supabase access token plus action invite, revoke or accept and action-specific fields."
+      response: "JSON invitation result; invitation tokens are random and only hashes are persisted."
+      error: "401 invalid session; 403 MFA/ownership; 400 invalid body; conflict/expiry errors are surfaced."
+      auth: "Supabase user lookup, MFA AAL2 and family owner/guardian authorization."
+    target_contract:
+      method: "Laravel family-invitation endpoints preserving token, role, expiry, authorization and acceptance semantics."
+      notes: "Exact target paths and email-delivery contract are not selected."
+    semantic_divergence: []
+  - name: "Scam intelligence Edge Function"
+    unit: supabase-scam-intelligence
+    type: rest
+    stability: must_preserve
+    source_loc: supabase/functions/scam-intelligence/index.ts:1956
+    contract:
+      method: POST
+      path: "/functions/v1/scam-intelligence"
+      request: "Bearer Supabase access token plus action-specific JSON; includes reports, assistant chat, account deletion and moderator actions."
+      response: "Action-specific JSON; scan response includes scan_id and record_id."
+      error: "401 invalid session; 403 role/MFA; 400 invalid input; quota 429; storage/provider/service failures surfaced."
+      auth: "Supabase user lookup, MFA and server-assigned moderator/admin roles."
+    target_contract:
+      method: "Laravel APIs and queued services preserving action-specific auth, quota, audit, idempotency and error behavior."
+      notes: "Provider, queue and notification contracts require source-complete design before target routes are fixed."
+    semantic_divergence: []
+  - name: "Laravel CLI administrator provisioning"
+    unit: admin-provisioning-cli
+    type: sdk
+    stability: must_preserve
+    source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:13
+    contract:
+      method: "php artisan admin:provision {email} {role}"
+      path: "CLI"
+      request: "Existing verified account email and one of four administrator roles."
+      response: "Success or failure exit code; started/failed/succeeded audit rows."
+      error: "Invalid role/email/account rejected; Supabase assignment errors return failure."
+      auth: "Server-side CLI authority; caller supplies no role grant except the validated role argument."
+    target_contract:
+      method: "Laravel CLI provisioning against the Laravel identity/role store with equivalent validation and audit evidence."
+      notes: "Do not expose provisioning as an unauthenticated public endpoint."
+    semantic_divergence: []

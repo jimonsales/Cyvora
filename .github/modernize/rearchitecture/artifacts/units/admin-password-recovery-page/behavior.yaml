@@ -1,0 +1,6 @@
+unit: admin-password-recovery-page
+side_effects: []
+branches: []
+error_paths: []
+concurrency:
+  model: event-loop

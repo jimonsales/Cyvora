@@ -1,0 +1,9 @@
+unit: admin-password-recovery-page
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router page"
+    source_loc: admin/src/app/forgot-password/page.tsx:6
+    target: "ForgotPasswordPage"
+    must_appear_in_target: true
+    notes: "Renders the recovery form; form submission is handled by the auth API unit."
+runtime_config: []

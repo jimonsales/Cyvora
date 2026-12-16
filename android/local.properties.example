@@ -1,0 +1,8 @@
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_ANON_KEY=your-public-anon-or-publishable-key
+LARAVEL_API_URL=http://10.0.2.2:8000
+CONTROL_PLANE_API_URL=
+TERMS_URL=
+TERMS_VERSION=
+PRIVACY_URL=
+PRIVACY_VERSION=

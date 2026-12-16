@@ -4,9 +4,11 @@ use App\Exceptions\SupabaseConfigurationException;
 use App\Exceptions\SupabaseRequestException;
 use App\Exceptions\SupabaseUnavailableException;
 use App\Http\Middleware\AdminSecurityHeaders;
+use App\Http\Middleware\AuthenticateLocalMobileToken;
 use App\Http\Middleware\EnsureAdmin;
 use App\Http\Middleware\EnsureAdminPermission;
 use App\Http\Middleware\EnsureAdminReauthentication;
+use App\Http\Middleware\EnsureLocalMobileDemoAuth;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,6 +17,7 @@ use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
+        api: __DIR__.'/../routes/api.php',
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
@@ -24,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.permission' => EnsureAdminPermission::class,
             'admin.reauth' => EnsureAdminReauthentication::class,
             'admin.headers' => AdminSecurityHeaders::class,
+            'local.mobile-demo' => EnsureLocalMobileDemoAuth::class,
+            'local.mobile-token' => AuthenticateLocalMobileToken::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

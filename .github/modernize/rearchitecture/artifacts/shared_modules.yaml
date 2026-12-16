@@ -1,0 +1,169 @@
+modules:
+  - name: next-admin-session
+    kind: store
+    source_loc: admin/src/lib/admin/session.ts:40
+    used_by_units:
+      - admin-login-page
+      - admin-dashboard-page
+      - admin-section-page
+      - admin-family-detail-page
+      - admin-auth-api
+      - admin-mutation-api
+    fields:
+      - name: readSession
+        type: "Promise<AdminSession | PendingSession | null>"
+      - name: writeSession
+        type: "Promise<void>"
+      - name: clearSession
+        type: "Promise<void>"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Encrypted Next.js server session includes authenticated and pending states."
+  - name: next-admin-authorization
+    kind: utility
+    source_loc: admin/src/lib/admin/auth.ts:41
+    used_by_units:
+      - admin-auth-api
+      - admin-dashboard-page
+      - admin-section-page
+      - admin-family-detail-page
+      - admin-mutation-api
+    fields:
+      - name: requireAdmin
+        type: "Promise<AdminContext>"
+      - name: requireAdminPage
+        type: "Promise<AdminContext>"
+      - name: requireAdminApi
+        type: "Promise<AdminContext>"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Revalidates Supabase identity, MFA AAL2, directory role, suspension and permission."
+  - name: next-admin-data-rest
+    kind: utility
+    source_loc: admin/src/lib/admin/rest.ts:44
+    used_by_units:
+      - admin-dashboard-page
+      - admin-section-page
+      - admin-family-detail-page
+      - admin-mutation-api
+    fields:
+      - name: supabaseRequest
+        type: "Promise<T>"
+      - name: selectPage
+        type: "Promise<PageResult<T>>"
+      - name: exactCount
+        type: "Promise<number>"
+      - name: callAdminFunction
+        type: "Promise<T>"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Server-side REST/RPC boundary used by multiple Admin pages and mutation services."
+  - name: next-admin-audit
+    kind: utility
+    source_loc: admin/src/lib/admin/audit.ts:22
+    used_by_units:
+      - admin-family-detail-page
+      - admin-mutation-api
+    fields:
+      - name: recordAudit
+        type: "Promise<void>"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Audit write helper shared by protected Admin reads and mutations."
+  - name: next-admin-types
+    kind: dto
+    source_loc: admin/src/lib/admin/types.ts:1
+    used_by_units:
+      - admin-dashboard-page
+      - admin-section-page
+      - admin-auth-api
+      - admin-mutation-api
+    fields:
+      - name: canRole
+        type: "(role: AdminRole, permission: AdminPermission) => boolean"
+      - name: AdminRole
+        type: "union of server-assigned role strings"
+      - name: AdminPermission
+        type: "union of Admin permission strings"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Role/permission vocabulary is shared with server authorization and UI gating."
+  - name: edge-mfa-auth
+    kind: utility
+    source_loc: supabase/functions/_shared/mfa-auth.ts:33
+    used_by_units:
+      - supabase-cyvora-api
+      - supabase-family-invitations
+      - supabase-scam-intelligence
+    fields:
+      - name: mfaBlockReason
+        type: "(user: AuthUser, accessToken: string) => MfaBlockReason | null"
+      - name: requiresMfaChallenge
+        type: "(user: AuthUser, accessToken: string) => boolean"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Checks privileged-role enrollment and access-token AAL2; it does not verify the JWT signature itself."
+  - name: edge-request-body
+    kind: utility
+    source_loc: supabase/functions/_shared/request-body.ts:49
+    used_by_units:
+      - supabase-cyvora-api
+      - supabase-family-invitations
+      - supabase-scam-intelligence
+    fields:
+      - name: readLimitedBody
+        type: "(request: Request, limit: number) => Promise<LimitedBodyResult>"
+      - name: readJsonObjectBody
+        type: "(request: Request, limit: number) => Promise<JsonObjectBodyResult>"
+    god_class: false
+    split_candidate: false
+    migration_strategy: copy
+    notes: "Bounds request bodies and rejects invalid/non-object JSON."
+  - name: supabase-admin-repository
+    kind: utility
+    source_loc: laravel/app/Services/SupabaseAdminRepository.php:14
+    used_by_units:
+      - laravel-admin-web
+      - admin-provisioning-cli
+    fields:
+      - name: overview
+        type: "array"
+      - name: users
+        type: "array"
+      - name: families
+        type: "array"
+      - name: scans
+        type: "array"
+      - name: reports
+        type: "array"
+      - name: auditLogs
+        type: "array"
+      - name: userByEmail
+        type: "array|null"
+    god_class: true
+    split_candidate: true
+    migration_strategy: split
+    notes: "Aggregates many Supabase data domains and feeds both HTTP Admin routes and the provisioning command."
+  - name: supabase-admin-client
+    kind: utility
+    source_loc: laravel/app/Services/SupabaseAdminClient.php:1
+    used_by_units:
+      - laravel-admin-web
+      - admin-provisioning-cli
+    fields:
+      - name: signIn
+        type: "array"
+      - name: updateAuthUser
+        type: "void"
+      - name: insert
+        type: "array"
+    god_class: false
+    split_candidate: false
+    migration_strategy: wrap
+    notes: "Server-side client for Supabase Auth and REST operations."

@@ -1,0 +1,9 @@
+unit: admin-mutation-api
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router POST catch-all"
+    source_loc: admin/src/app/api/admin/[...path]/route.ts:16
+    target: "POST /api/admin/{...path}"
+    must_appear_in_target: true
+    notes: "Handler enforces trusted origin, permission and sensitive-action reauthentication before dispatch."
+runtime_config: []

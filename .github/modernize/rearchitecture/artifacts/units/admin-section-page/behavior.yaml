@@ -1,0 +1,15 @@
+unit: admin-section-page
+side_effects: []
+branches:
+  - source_loc: admin/src/app/(panel)/[section]/page.tsx:14
+    condition: "A dynamic section path is requested."
+    behavior: "Pass section and query parameters to the section renderer; section-specific authorization/data behavior is selected there."
+    must_preserve: true
+error_paths:
+  - source_loc: admin/src/lib/admin/auth.ts:41
+    trigger: "The current identity, MFA assurance, role, or permission cannot be verified."
+    outcome: "Reject or redirect rather than render protected section data."
+    contract: "Protected route access is denied for invalid or suspended sessions."
+    must_preserve: true
+concurrency:
+  model: event-loop

@@ -1,0 +1,9 @@
+unit: admin-mutation-api
+commit: false
+candidate_splits:
+  - id: admin/src/lib/admin/mutations.ts:1
+    drivers: [concern_split, lifecycle_split]
+    rationale: "The mutation dispatcher spans user lifecycle, family invitations, intelligence review, dataset release and administrator roles."
+    source_slice:
+      file: admin/src/lib/admin/mutations.ts
+      lines: [1, 544]

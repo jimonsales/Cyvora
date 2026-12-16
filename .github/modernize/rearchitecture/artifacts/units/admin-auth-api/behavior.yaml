@@ -1,0 +1,25 @@
+unit: admin-auth-api
+side_effects:
+  - source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    effect: "Writes, refreshes or clears the encrypted HttpOnly Admin session cookie after auth actions."
+    must_preserve: true
+  - source_loc: admin/src/lib/admin/auth.ts:41
+    effect: "Revalidates Supabase identity, MFA AAL2, directory role, suspension and permission for protected actions."
+    must_preserve: true
+branches:
+  - source_loc: admin/src/app/api/auth/[action]/route.ts:436
+    condition: "Action is login, MFA enrollment/challenge, reauthentication, password recovery/reset, refresh or logout."
+    behavior: "Dispatch to action-specific validation and Supabase Auth operation."
+    must_preserve: true
+  - source_loc: admin/src/lib/admin/auth.ts:102
+    condition: "The required permission is absent or recent MFA is too old."
+    behavior: "Reject access with the corresponding authorization or step-up status."
+    must_preserve: true
+error_paths:
+  - source_loc: admin/src/lib/admin/auth.ts:52
+    trigger: "Supabase identity or MFA verification is unavailable."
+    outcome: "Return service-unavailable error; do not treat provider failure as an authenticated session."
+    contract: "HTTP 503 for unverifiable identity/MFA; invalid credentials are unauthorized."
+    must_preserve: true
+concurrency:
+  model: event-loop

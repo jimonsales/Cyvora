@@ -1,0 +1,25 @@
+unit: laravel-admin-web
+side_effects:
+  - source_loc: laravel/app/Http/Controllers/Admin/AuthController.php:1
+    effect: "Creates, regenerates, clears and invalidates the PHP session through the AdminSession service."
+    must_preserve: true
+  - source_loc: laravel/app/Http/Controllers/Admin/ManagementController.php:44
+    effect: "Privileged mutations write audit events and may change account, invitation or intelligence state."
+    must_preserve: true
+branches:
+  - source_loc: laravel/routes/web.php:37
+    condition: "A protected route is requested."
+    behavior: "Require authenticated Admin session, throttle access, then apply route permission and reauthentication middleware as declared."
+    must_preserve: true
+  - source_loc: laravel/app/Http/Controllers/Admin/AuthController.php:1
+    condition: "An account has verified MFA factors or needs enrollment/reauthentication."
+    behavior: "Require MFA challenge/enrollment or fresh reauthentication before sensitive access."
+    must_preserve: true
+error_paths:
+  - source_loc: laravel/bootstrap/app.php:31
+    trigger: "Supabase configuration, availability or request fails."
+    outcome: "Render an explicit Admin unavailable response; do not return empty success-shaped data."
+    contract: "HTTP 502/503 for upstream failure."
+    must_preserve: true
+concurrency:
+  model: sync

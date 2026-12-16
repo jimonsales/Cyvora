@@ -103,6 +103,14 @@ alter default privileges for role postgres in schema private
 alter default privileges for role postgres in schema private
   revoke execute on functions from anon, authenticated;
 
+do $migration$
+begin
+  if pg_catalog.to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'alter function public.rls_auto_enable() set schema private';
+  end if;
+end;
+$migration$;
+
 create or replace function private.rls_auto_enable()
 returns event_trigger
 language plpgsql
@@ -146,13 +154,6 @@ alter function public.is_family_member(uuid) set schema private;
 alter function public.is_family_owner(uuid) set schema private;
 alter function public.is_family_policy_assigned(uuid) set schema private;
 alter function public.mfa_access_allowed() set schema private;
-do $migration$
-begin
-  if pg_catalog.to_regprocedure('public.rls_auto_enable()') is not null then
-    execute 'alter function public.rls_auto_enable() set schema private';
-  end if;
-end;
-$migration$;
 
 create or replace function private.can_view_alert(target_alert_id uuid)
 returns boolean

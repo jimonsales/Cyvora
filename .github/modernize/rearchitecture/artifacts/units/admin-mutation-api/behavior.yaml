@@ -1,0 +1,25 @@
+unit: admin-mutation-api
+side_effects:
+  - source_loc: admin/src/app/api/admin/[...path]/route.ts:16
+    effect: "Dispatches privileged Admin mutations and records audit outcomes."
+    must_preserve: true
+  - source_loc: admin/src/lib/admin/mutations.ts:311
+    effect: "Account deletion cleans user storage, deletes the Auth user, and records execution status/audit outcomes."
+    must_preserve: true
+branches:
+  - source_loc: admin/src/app/api/admin/[...path]/route.ts:24
+    condition: "The path/action maps to a permission requirement."
+    behavior: "Verify role permission and recent MFA before executing sensitive action."
+    must_preserve: true
+  - source_loc: admin/src/lib/admin/mutations.ts:280
+    condition: "An account-deletion request is not independently approved or actor is requester/target."
+    behavior: "Reject execution without deleting account data."
+    must_preserve: true
+error_paths:
+  - source_loc: admin/src/lib/admin/mutations.ts:319
+    trigger: "Storage cleanup or Auth deletion fails."
+    outcome: "Mark request failed, audit failure phase and return explicit service error."
+    contract: "No success-shaped response; failed deletion workflow remains visible for follow-up."
+    must_preserve: true
+concurrency:
+  model: event-loop

@@ -1,0 +1,226 @@
+batch_id: "001-transform-evidence-based-laravel-mysql-schema"
+completed_tasks:
+  - "001-transform-evidence-based-laravel-mysql-schema"
+blocked_tasks: []
+files_changed:
+  "001-transform-evidence-based-laravel-mysql-schema":
+    - file: "laravel/database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php"
+      change_type: "created"
+      description: "Adds canonical Laravel admin/account metadata fields to users."
+    - file: "laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php"
+      change_type: "created"
+      description: "Creates 41 source-backed MySQL tables with Laravel identity foreign keys and generated unique guards."
+    - file: "laravel/tests/Unit/SchemaMigrationStaticTest.php"
+      change_type: "created"
+      description: "Adds static schema inventory, identity, uniqueness, and no-environment tests."
+    - file: ".github/modernize/supabase-mysql-replatform/plan.md"
+      change_type: "modified"
+      description: "Records scope, evidence, and truthful verification/source limitations."
+    - file: ".github/modernize/supabase-mysql-replatform/checkpoints/tasks-to-impl.yaml"
+      change_type: "modified"
+      description: "Marks task 001 complete for available-source schema and tracks remaining blocked/pending tasks."
+    - file: ".github/modernize/supabase-mysql-replatform/batch-report.yaml"
+      change_type: "modified"
+      description: "Replaces stale report claims with current task evidence."
+    - file: ".github/modernize/rearchitecture/artifacts/001-transform-evidence-based-laravel-mysql-schema-dba.md"
+      change_type: "created"
+      description: "Documents source anchoring, table ownership, exclusions, risks, and tests."
+    - file: ".github/modernize/rearchitecture/team/dba/log.md"
+      change_type: "created"
+      description: "Records DBA session learnings."
+    - file: ".github/modernize/rearchitecture/learnings/dba/laravel-user-id-mapping.md"
+      change_type: "created"
+      description: "Records the chosen Laravel bigint identity versus UUID domain-key convention."
+upstream_artifacts_consumed:
+  "001-transform-evidence-based-laravel-mysql-schema":
+    - artifact: ".github/modernize/supabase-mysql-replatform/plan.md"
+      used_for: "Canonical backend, migration scope, data handling, and safety constraints."
+    - artifact: ".github/modernize/supabase-mysql-replatform/.metadata/tasks.json"
+      used_for: "Source discovery requirements, candidate entities, and explicit exclusions."
+evidence_mapping:
+  "001-transform-evidence-based-laravel-mysql-schema":
+    - upstream: ".github/modernize/supabase-mysql-replatform/plan.md#Scope and Constraints"
+      output: "laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php"
+      evidence: "41 table definitions, FK/index constraints, static table-inventory tests."
+    - upstream: ".github/modernize/supabase-mysql-replatform/.metadata/tasks.json#001"
+      output: ".github/modernize/rearchitecture/artifacts/001-transform-evidence-based-laravel-mysql-schema-dba.md#Table Inventory"
+      evidence: "Every selected table maps to its owning migration and source file; excluded candidates have reasons."
+source_references:
+  "001-transform-evidence-based-laravel-mysql-schema":
+    source_files:
+      - file: "supabase/functions/cyvora-api/index.ts"
+        methods_read: ["get_dashboard", "update_profile", "upsert_device", "get_scan", "family and privacy actions"]
+      - file: "supabase/functions/family-invitations/index.ts"
+        methods_read: ["sendInvitation", "revokeInvitation"]
+      - file: "supabase/functions/scam-intelligence/index.ts"
+        methods_read: ["scan persistence", "community indicators", "example review", "dataset activation", "notification idempotency"]
+      - file: "admin/src/components/dashboard-page.tsx"
+        methods_read: ["admin dashboard source tables/views"]
+      - file: "admin/src/components/section-page.tsx"
+        methods_read: ["user, family, scan, report, provider, security sections"]
+      - file: "laravel/app/Services/SupabaseAdminRepository.php"
+        methods_read: ["overview", "users", "families", "scans", "reports", "auditLogs", "usage", "deletionRequests"]
+      - file: "supabase/migrations/202606120001_dashboard_mvp.sql"
+        methods_read: ["profiles", "families", "family_members", "family_invites", "scan_records", "scam_reports"]
+      - file: "supabase/migrations/202612020001_mvp_database_architecture.sql"
+        methods_read: ["scan, device, family consent, alert, incident, privacy, request definitions"]
+    branches_preserved: 0
+    validations_preserved: 0
+    error_paths_preserved: 0
+    side_effects_preserved: 0
+    notes: "Schema-only; no endpoint behavior was changed. PostgreSQL RLS/triggers/RPCs and service error behavior remain later application work."
+traceability:
+  - requirement: "Create additive schema for source-backed supported flows."
+    plan_item: "Scope and Constraints — entity inventory"
+    task: "001-transform-evidence-based-laravel-mysql-schema"
+    files:
+      - "laravel/database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php"
+      - "laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php"
+    source_files:
+      - "supabase/functions/cyvora-api/index.ts"
+      - "supabase/functions/family-invitations/index.ts"
+      - "supabase/functions/scam-intelligence/index.ts"
+      - "supabase/migrations/"
+    status: "completed"
+protocol_violation: false
+errors: []
+warnings:
+  - severity: WARNING
+    message: "All six migrations passed against disposable MariaDB 11.8 (52 base tables); no hosted database has been migrated. Production backup and owner approval remain required."
+  - severity: WARNING
+    message: "Android source and nested website source are absent. Laravel public feedback/security backend endpoints exist, but website callers and Android-only requirements cannot be migrated from this checkout."
+  - severity: WARNING
+    message: "Identity cutover is not implemented: Laravel users.id is bigint; Supabase UUID identities and data were not copied."
+  - severity: WARNING
+    message: "RLS, PostgreSQL triggers/RPCs, application authorization, endpoint rewrites, and operational parity are not claimed."
+  - severity: WARNING
+    message: "The expected rearchitecture context.md, decisions.md, and dba team log/inbox were absent at preflight; the approved plan/task artifacts were used."
+test_results:
+  "001-transform-evidence-based-laravel-mysql-schema":
+    command: "php -l database/migrations/2026_12_11_210000_extend_users_for_cyvora_identity.php; php -l database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php; php -l tests/Unit/SchemaMigrationStaticTest.php; php vendor/bin/phpunit tests/Unit/SchemaMigrationStaticTest.php"
+    passed: 5
+    failed: 0
+    skipped: 0
+    failures: []
+    syntax_checks_passed: 3
+    assertions: 105
+additional_task_results:
+  "003-transform-supabase-api-functions-and-worker":
+    status: "blocked_partial"
+    files_changed:
+      - file: "laravel/app/Services/ScamIntelligence/ScamPatternAnalyzer.php"
+        change_type: "created"
+        description: "Ports deterministic message/URL scam classification without persistence or provider effects."
+      - file: "laravel/tests/Unit/ScamPatternAnalyzerTest.php"
+        change_type: "created"
+        description: "Adds six isolated unit tests for the classifier."
+      - file: ".github/modernize/rearchitecture/artifacts/003-transform-supabase-api-functions-and-worker-backend.md"
+        change_type: "created"
+        description: "Documents source mapping, partial scope, test evidence, and exact blockers."
+      - file: ".github/modernize/supabase-mysql-replatform/plan.md"
+        change_type: "modified"
+        description: "Records partial Task 003 status and explicit limitations."
+      - file: ".github/modernize/supabase-mysql-replatform/checkpoints/tasks-to-impl.yaml"
+        change_type: "modified"
+        description: "Marks Task 003 blocked with implemented slice, tests, and blockers."
+      - file: ".github/modernize/rearchitecture/team/backend/log.md"
+        change_type: "created"
+        description: "Records backend session discoveries and validation notes."
+      - file: ".github/modernize/rearchitecture/learnings/backend/deterministic-scam-analysis-service.md"
+        change_type: "created"
+        description: "Records the pure classifier layering decision."
+    upstream_artifacts_consumed:
+      - ".github/modernize/supabase-mysql-replatform/plan.md"
+      - ".github/modernize/supabase-mysql-replatform/.metadata/tasks.json#003"
+      - ".github/modernize/rearchitecture/artifacts/001-transform-evidence-based-laravel-mysql-schema-dba.md"
+      - ".github/modernize/rearchitecture/artifacts/002-transform-laravel-auth-and-account-lifecycle-backend.md#Exact Blockers"
+    evidence_mapping:
+      - upstream: ".github/modernize/supabase-mysql-replatform/.metadata/tasks.json#003"
+        output: "laravel/app/Services/ScamIntelligence/ScamPatternAnalyzer.php"
+        evidence: "Deterministic source rules are ported; authenticated and provider-backed actions are explicitly deferred."
+      - upstream: ".github/modernize/rearchitecture/artifacts/001-transform-evidence-based-laravel-mysql-schema-dba.md#Table Inventory"
+        output: ".github/modernize/rearchitecture/artifacts/003-transform-supabase-api-functions-and-worker-backend.md#Exact Blockers"
+        evidence: "Documents missing async scan metadata and background job tables."
+      - upstream: ".github/modernize/rearchitecture/artifacts/002-transform-laravel-auth-and-account-lifecycle-backend.md#Exact Blockers"
+        output: ".github/modernize/rearchitecture/artifacts/003-transform-supabase-api-functions-and-worker-backend.md#Exact Blockers"
+        evidence: "Defers user-authenticated API/invitation routes pending architect-approved contracts."
+    test_results:
+      command: "php -l app/Services/ScamIntelligence/ScamPatternAnalyzer.php; php -l tests/Unit/ScamPatternAnalyzerTest.php; php vendor/bin/phpunit tests/Unit"
+      passed: 12
+      failed: 0
+      skipped: 0
+      assertions: 125
+      syntax_checks_passed: 2
+      failures: []
+    format_check:
+      command: "php vendor/bin/pint --test app/Services/ScamIntelligence/ScamPatternAnalyzer.php tests/Unit/ScamPatternAnalyzerTest.php"
+      passed: true
+    blockers:
+      - "Task 002 authentication/session/MFA/invitation bridge is not approved."
+      - "Task 001 schema lacks async scan fields and background job tables required by RPC/worker sources."
+      - "Provider and hosted-worker behavior cannot be validated or executed under task constraints."
+    endpoints_added: []
+  "005-transform-public-website-database-callers":
+    status: "blocked_partial"
+    files_changed:
+      - file: "laravel/database/migrations/2026_12_11_194339_create_website_public_submissions_tables.php"
+        change_type: "created"
+        description: "Adds feedback and security-report persistence tables."
+      - file: "laravel/app/Http/Controllers/Api/PublicSubmissionController.php"
+        change_type: "created"
+        description: "Adds public health, feedback, and security submission/status endpoints."
+      - file: "laravel/routes/api.php"
+        change_type: "created"
+        description: "Registers the public API routes."
+      - file: "laravel/bootstrap/app.php"
+        change_type: "modified"
+        description: "Enables Laravel API routes."
+      - file: "laravel/app/Providers/AppServiceProvider.php"
+        change_type: "modified"
+        description: "Defines per-IP rate limiters for feedback and security submissions."
+      - file: "laravel/tests/Feature/PublicSubmissionApiTest.php"
+        change_type: "created"
+        description: "Covers validation, persistence, consent-sensitive contact storage, status privacy, and health."
+      - file: ".github/modernize/supabase-mysql-replatform/plan.md"
+        change_type: "modified"
+        description: "Records the backend partial implementation and unavailable caller source."
+      - file: ".github/modernize/supabase-mysql-replatform/checkpoints/tasks-to-impl.yaml"
+        change_type: "modified"
+        description: "Tracks backend tests and the remaining blocked client integration."
+      - file: ".github/modernize/rearchitecture/artifacts/001-transform-evidence-based-laravel-mysql-schema-dba.md"
+        change_type: "modified"
+        description: "Adds the public submission table ownership and SQLite test evidence."
+    test_results:
+      command: "php artisan test --compact"
+      passed: 49
+      failed: 0
+      skipped: 0
+      assertions: 289
+      focused_command: "php artisan test --compact tests/Feature/PublicSubmissionApiTest.php"
+      focused_passed: 8
+      focused_assertions: 30
+      failures: []
+      mariadb_runtime:
+        image: "mariadb:11.8"
+        migrations: 6
+        base_tables: 52
+        status: "passed"
+        scope: "disposable local database; no hosted database changed"
+    blockers:
+      - "Nested public website repository and its callers are absent."
+    endpoints_added:
+      - method: "GET"
+        path: "/api/public/health"
+        status: "implemented"
+      - method: "POST"
+        path: "/api/public/feedback"
+        status: "implemented"
+      - method: "GET"
+        path: "/api/public/feedback?id={id}"
+        status: "implemented"
+      - method: "POST"
+        path: "/api/public/security"
+        status: "implemented"
+      - method: "GET"
+        path: "/api/public/security?id={id}"
+        status: "implemented"

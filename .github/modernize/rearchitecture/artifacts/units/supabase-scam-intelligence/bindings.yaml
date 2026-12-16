@@ -1,0 +1,15 @@
+unit: supabase-scam-intelligence
+bindings:
+  - type: route-declaration
+    name: "Supabase Edge Function"
+    source_loc: supabase/functions/scam-intelligence/index.ts:1956
+    target: "POST /functions/v1/scam-intelligence"
+    must_appear_in_target: true
+    notes: "Dispatches trusted-example, report, assistant, analysis and account-lifecycle actions."
+runtime_config:
+  - key: "Supabase service-role access and analysis/provider configuration"
+    source_loc: supabase/functions/scam-intelligence/index.ts:1
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Do not copy secret values into source or treat provider fallback as database behavior."

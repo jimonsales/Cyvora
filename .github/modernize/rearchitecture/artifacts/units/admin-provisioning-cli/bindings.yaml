@@ -1,0 +1,9 @@
+unit: admin-provisioning-cli
+bindings:
+  - type: convention
+    name: "Laravel Artisan command signature"
+    source_loc: laravel/app/Console/Commands/Admin/ProvisionAdmin.php:13
+    target: "admin:provision {email} {role}"
+    must_appear_in_target: true
+    notes: "Command is discovered by Laravel convention and is server-side privileged."
+runtime_config: []

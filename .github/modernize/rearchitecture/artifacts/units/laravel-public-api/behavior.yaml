@@ -1,0 +1,25 @@
+unit: laravel-public-api
+side_effects:
+  - source_loc: laravel/app/Http/Controllers/Api/PublicSubmissionController.php:35
+    effect: "Persist feedback submissions; include contact details only when provided/consented and store a hash of the source IP."
+    must_preserve: true
+  - source_loc: laravel/app/Http/Controllers/Api/PublicSubmissionController.php:89
+    effect: "Persist security reports and a hash of the source IP."
+    must_preserve: true
+branches:
+  - source_loc: laravel/app/Http/Controllers/Api/PublicSubmissionController.php:20
+    condition: "Database health query fails."
+    behavior: "Return status unavailable with HTTP 503; otherwise return status ok."
+    must_preserve: true
+  - source_loc: laravel/app/Http/Controllers/Api/PublicSubmissionController.php:130
+    condition: "Status query ID is invalid or absent."
+    behavior: "Return HTTP 400; valid unknown IDs return 404."
+    must_preserve: true
+error_paths:
+  - source_loc: laravel/app/Http/Controllers/Api/PublicSubmissionController.php:27
+    trigger: "Feedback/security request contains unexpected keys or invalid fields."
+    outcome: "Reject the submission with validation errors."
+    contract: "No persisted submission on invalid input."
+    must_preserve: true
+concurrency:
+  model: sync

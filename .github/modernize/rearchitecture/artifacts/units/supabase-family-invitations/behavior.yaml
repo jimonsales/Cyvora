@@ -1,0 +1,26 @@
+unit: supabase-family-invitations
+side_effects:
+  - source_loc: supabase/functions/family-invitations/index.ts:106
+    effect: "Create/revoke/accept invitations; persist only SHA-256 token hashes and enforce family membership roles."
+    must_preserve: true
+branches:
+  - source_loc: supabase/functions/family-invitations/index.ts:68
+    condition: "Bearer token is missing or invalid."
+    behavior: "Reject before invitation operations."
+    must_preserve: true
+  - source_loc: supabase/functions/family-invitations/index.ts:83
+    condition: "MFA assurance is insufficient."
+    behavior: "Reject before invitation operations."
+    must_preserve: true
+  - source_loc: supabase/functions/family-invitations/index.ts:106
+    condition: "Action is invite, revoke or accept."
+    behavior: "Execute the action-specific validation, ownership check and invitation lifecycle."
+    must_preserve: true
+error_paths:
+  - source_loc: supabase/functions/family-invitations/index.ts:118
+    trigger: "Malformed JSON, unknown action, failed ownership check, expired invitation or database error."
+    outcome: "Return explicit JSON error; do not report success."
+    contract: "HTTP 400/401/403/500 according to failure type."
+    must_preserve: true
+concurrency:
+  model: event-loop

@@ -1,10 +1,20 @@
 project_id = "srpbpmbnfqkpaqijycqw"
 
+[auth.email]
+otp_length = 6
+
+[auth.email.template.confirmation]
+subject = "Your Cyvora verification code"
+content_path = "./supabase/templates/signup-confirmation.html"
+
 [functions.family-invitations]
-verify_jwt = true
+verify_jwt = false
 
 [functions.cyvora-api]
-verify_jwt = true
+verify_jwt = false
 
 [functions.scam-intelligence]
-verify_jwt = true
+verify_jwt = false
+
+[functions.cyvora-worker]
+verify_jwt = false

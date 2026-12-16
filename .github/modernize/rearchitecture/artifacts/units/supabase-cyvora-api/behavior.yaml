@@ -1,0 +1,29 @@
+unit: supabase-cyvora-api
+side_effects:
+  - source_loc: supabase/functions/cyvora-api/index.ts:142
+    effect: "Create scan action validates input and invokes enqueue_full_scan_job with the authenticated user and idempotency key."
+    must_preserve: true
+  - source_loc: supabase/functions/cyvora-api/index.ts:319
+    effect: "Writes profile, device, alert, privacy, incident and family state through Supabase services/RPCs."
+    must_preserve: true
+branches:
+  - source_loc: supabase/functions/cyvora-api/index.ts:112
+    condition: "Bearer token is absent or invalid."
+    behavior: "Reject before reading or mutating user data."
+    must_preserve: true
+  - source_loc: supabase/functions/cyvora-api/index.ts:123
+    condition: "MFA assurance is insufficient."
+    behavior: "Reject before reading or mutating user data."
+    must_preserve: true
+  - source_loc: supabase/functions/cyvora-api/index.ts:136
+    condition: "Action is one of the supported action names."
+    behavior: "Dispatch action-specific validation, query/RPC and JSON response; unknown actions are rejected."
+    must_preserve: true
+error_paths:
+  - source_loc: supabase/functions/cyvora-api/index.ts:65
+    trigger: "Quota, device limit, uniqueness or backend operation fails."
+    outcome: "Map recognized database failures to 429/409 and other failures to an explicit generic 500/503."
+    contract: "JSON error response with no-store cache policy."
+    must_preserve: true
+concurrency:
+  model: event-loop

@@ -1,0 +1,9 @@
+unit: laravel-public-api
+bindings:
+  - type: route-declaration
+    name: "Laravel /api/public routes"
+    source_loc: laravel/routes/api.php:6
+    target: "PublicSubmissionController"
+    must_appear_in_target: true
+    notes: "Health, feedback create/status and security report create/status routes."
+runtime_config: []

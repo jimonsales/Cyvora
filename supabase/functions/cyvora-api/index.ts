@@ -3,10 +3,16 @@ import {
   isValidFutureExpiration,
   isValidVersion,
 } from "../_shared/cyvora-validation.ts";
+import { encryptPushToken } from "../_shared/push-token-crypto.ts";
 import { mfaBlockReason } from "../_shared/mfa-auth.ts";
 import { readJsonObjectBody } from "../_shared/request-body.ts";
+import {
+  getSupabasePublishableKey,
+  getSupabaseServiceKey,
+} from "../_shared/supabase-keys.ts";
 
 const privacyConsentKeys = ["terms_of_service", "privacy_policy"];
+const MAX_SECURITY_SCAN_CHECKS = 512;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,9 +102,7 @@ async function handleRequest(request: Request) {
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const anonKey =
-    Deno.env.get("SUPABASE_ANON_KEY") ??
-    Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const anonKey = getSupabasePublishableKey();
   const authorization = request.headers.get("Authorization");
   const accessToken = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!supabaseUrl || !anonKey) {
@@ -128,7 +132,7 @@ async function handleRequest(request: Request) {
     });
   }
 
-  const parsedBody = await readJsonObjectBody(request, 32 * 1024);
+  const parsedBody = await readJsonObjectBody(request, 1024 * 1024);
   if (!parsedBody.ok) {
     return jsonResponse(parsedBody.status, { error: parsedBody.error });
   }
@@ -160,7 +164,7 @@ async function handleRequest(request: Request) {
         return jsonResponse(400, { error: "Scan details are invalid." });
       }
 
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const serviceRoleKey = getSupabaseServiceKey();
       if (!serviceRoleKey) {
         return jsonResponse(503, { error: "The scan queue is unavailable." });
       }
@@ -217,7 +221,7 @@ async function handleRequest(request: Request) {
       if (!isUuid(body.jobId)) {
         return jsonResponse(400, { error: "Choose a valid scan job." });
       }
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const serviceRoleKey = getSupabaseServiceKey();
       if (!serviceRoleKey) {
         return jsonResponse(503, { error: "The scan queue is unavailable." });
       }
@@ -250,7 +254,7 @@ async function handleRequest(request: Request) {
       if (!isUuid(body.jobId)) {
         return jsonResponse(400, { error: "Choose a valid scan job." });
       }
-      const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+      const serviceRoleKey = getSupabaseServiceKey();
       if (!serviceRoleKey) {
         return jsonResponse(503, { error: "The scan queue is unavailable." });
       }
@@ -278,29 +282,23 @@ async function handleRequest(request: Request) {
     }
 
     if (action === "get_dashboard") {
-      const [profile, settings, devices, scans, alerts, incidents] =
+      const [profile, settings, scans, alerts] =
         await Promise.all([
           userClient.from("profiles").select(
-            "user_id, first_name, last_name, updated_at",
+            "user_id, first_name, last_name",
           ).eq("user_id", user.id).maybeSingle(),
           userClient.from("user_settings").select(
-            "share_protection_status, share_scan_results, share_security_alerts, family_activity_notifications, push_notifications_enabled, scan_history_retention_days, updated_at",
+            "share_protection_status, share_scan_results, share_security_alerts, family_activity_notifications, push_notifications_enabled",
           ).eq("user_id", user.id).maybeSingle(),
-          userClient.from("user_devices").select(
-            "id, platform, device_identifier, application_version, enrollment_status, last_synchronized_at, created_at",
-          ).eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
           userClient.from("scans").select(
-            "id, scan_type, status, risk_score, risk_level, confidence, verdict, started_at, completed_at, created_at",
+            "id, scan_type, status, risk_score, risk_level, verdict, created_at",
           ).eq("user_id", user.id).order("created_at", { ascending: false }).limit(20),
           userClient.from("security_alerts").select(
-            "id, alert_type, safe_summary, severity, read_at, delivery_status, created_at",
+            "id, alert_type, safe_summary, severity, read_at, created_at",
           ).eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(30),
-          userClient.from("incidents").select(
-            "id, title, category, severity, status, created_at, updated_at",
-          ).eq("owner_user_id", user.id).order("created_at", { ascending: false }).limit(20),
         ]);
 
-      for (const result of [profile, settings, devices, scans, alerts, incidents]) {
+      for (const result of [profile, settings, scans, alerts]) {
         if (result.error) {
           console.error("Cyvora API: dashboard query failed.", result.error.code);
           return jsonResponse(500, { error: "Dashboard data could not be loaded." });
@@ -309,11 +307,75 @@ async function handleRequest(request: Request) {
       return jsonResponse(200, {
         profile: profile.data,
         settings: settings.data,
-        devices: devices.data ?? [],
         scans: scans.data ?? [],
         alerts: alerts.data ?? [],
-        incidents: incidents.data ?? [],
       });
+    }
+
+    if (action === "save_security_scan") {
+      const mode = safeText(body.mode, 20);
+      const riskLevel = safeText(body.riskLevel, 20);
+      const completedAt = safeText(body.completedAt, 40);
+      const checks = body.checks;
+      const validStatuses = [
+        "CLEAR",
+        "WARNING",
+        "HIGH",
+        "INFO",
+        "UNAVAILABLE",
+        "PENDING",
+      ];
+      const validChecks = Array.isArray(checks) &&
+        checks.length <= MAX_SECURITY_SCAN_CHECKS &&
+        checks.every((check) =>
+          isRecord(check) &&
+          safeText(check.id, 100) !== null &&
+          safeText(check.title, 200) !== null &&
+          typeof check.status === "string" &&
+          validStatuses.includes(check.status) &&
+          safeText(check.details, 2000) !== null &&
+          (
+            check.recommendation === undefined ||
+            check.recommendation === null ||
+            safeText(check.recommendation, 1000) !== null
+          )
+        );
+      if (
+        !mode ||
+        !["Quick scan", "Full scan"].includes(mode) ||
+        !riskLevel ||
+        !["HIGH", "REVIEW", "LOW", "UNDETERMINED"].includes(riskLevel) ||
+        !completedAt ||
+        !Number.isFinite(Date.parse(completedAt)) ||
+        !validChecks
+      ) {
+        return jsonResponse(400, { error: "Security scan report is invalid." });
+      }
+      const { error } = await userClient.from("security_scan_reports").insert({
+        user_id: user.id,
+        mode,
+        risk_level: riskLevel,
+        checks,
+        completed_at: completedAt,
+      });
+      if (error) {
+        console.error("Cyvora API: security scan report could not be saved.", error.code);
+        return jsonResponse(503, { error: "Security scan report could not be saved." });
+      }
+      return jsonResponse(201, { message: "Security scan report saved." });
+    }
+
+    if (action === "get_security_scan_history") {
+      const { data, error } = await userClient.from("security_scan_reports")
+        .select("id, mode, risk_level, checks, completed_at")
+        .eq("user_id", user.id)
+        .order("completed_at", { ascending: false })
+        .limit(50);
+      if (error) {
+        console.error("Cyvora API: security scan history could not be loaded.", error.code);
+        return jsonResponse(503, { error: "Security scan history could not be loaded." });
+      }
+      return jsonResponse(200, { reports: data ?? [] });
     }
 
     if (action === "update_profile") {
@@ -550,6 +612,24 @@ async function handleRequest(request: Request) {
       });
     }
 
+    if (action === "disable_push_notifications") {
+      const serviceRoleKey = getSupabaseServiceKey();
+      if (!serviceRoleKey) {
+        return jsonResponse(503, { error: "Push notifications are unavailable." });
+      }
+      const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error } = await serviceClient.rpc("disable_push_notifications", {
+        target_user_id: user.id,
+      });
+      if (error) {
+        console.error("Cyvora API: push notifications could not be disabled.", error.code);
+        return jsonResponse(503, { error: "Push notifications could not be updated." });
+      }
+      return jsonResponse(200, { enabled: false });
+    }
+
     if (action === "register_notification_device") {
       const platform = safeText(body.platform, 16)?.toUpperCase();
       const pushToken = safeText(body.pushToken, 4096);
@@ -567,22 +647,42 @@ async function handleRequest(request: Request) {
       const pushTokenHash = Array.from(new Uint8Array(digest), (byte) =>
         byte.toString(16).padStart(2, "0")
       ).join("");
-      const { data, error } = await userClient.from("notification_devices").upsert({
-        user_id: user.id,
-        platform,
-        push_token_hash: pushTokenHash,
-        enabled: true,
-        last_seen_at: new Date().toISOString(),
-      }, { onConflict: "user_id,push_token_hash" }).select(
-        "id,platform,enabled,last_seen_at",
-      ).maybeSingle();
-      if (error) {
-        return writeActionErrorResponse(
-          error,
-          "Notification device could not be registered.",
-        );
+      const serviceRoleKey = getSupabaseServiceKey();
+      const encryptionKey = Deno.env.get("CYVORA_PUSH_TOKEN_ENCRYPTION_KEY");
+      if (!serviceRoleKey || !encryptionKey) {
+        return jsonResponse(503, { error: "Push notifications are unavailable." });
       }
-      return jsonResponse(200, { device: data });
+      let encryptedToken: Awaited<ReturnType<typeof encryptPushToken>>;
+      try {
+        encryptedToken = await encryptPushToken(pushToken, encryptionKey);
+      } catch (error) {
+        console.error(
+          "Cyvora API: notification token encryption failed.",
+          error instanceof Error ? error.message : "unknown",
+        );
+        return jsonResponse(503, { error: "Push notifications are unavailable." });
+      }
+      const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { data, error } = await serviceClient.rpc(
+        "register_notification_device",
+        {
+          target_user_id: user.id,
+          target_platform: platform,
+          target_push_token_hash: pushTokenHash,
+          target_token_ciphertext: encryptedToken.ciphertext,
+          target_token_nonce: encryptedToken.nonce,
+        },
+      );
+      if (error) {
+        console.error("Cyvora API: notification device could not be registered.", error.code);
+        return jsonResponse(503, { error: "Notification device could not be registered." });
+      }
+      if (typeof data !== "string") {
+        return jsonResponse(503, { error: "Notification device could not be registered." });
+      }
+      return jsonResponse(200, { device: { id: data, platform, enabled: true } });
     }
 
     if (action === "get_family") {
@@ -646,10 +746,30 @@ async function handleRequest(request: Request) {
         owner_id: user.id,
         share_reports: body.shareReports === true,
       }).select("id,name,owner_id,share_reports,created_at").maybeSingle();
+      if (error?.code === "42501") {
+        console.error(
+          "Cyvora API: family creation was blocked by row-level security.",
+          error.code,
+        );
+        return jsonResponse(403, {
+          error:
+            "Family creation was blocked by a security policy. If your account uses two-factor authentication, sign in again and complete verification before retrying.",
+        });
+      }
       if (error) {
+        console.error("Cyvora API: family creation failed.", error.code);
         return jsonResponse(500, { error: "Family could not be created." });
       }
-      return jsonResponse(200, { family: data });
+      if (!data) {
+        console.error("Cyvora API: family creation returned no row.");
+        return jsonResponse(500, { error: "Family could not be created." });
+      }
+      return jsonResponse(201, {
+        family: data,
+        members: [{ user_id: user.id, role: "owner" }],
+        invitations: [],
+        membership: { family_id: data.id, role: "owner" },
+      });
     }
 
     if (action === "remove_family_member") {

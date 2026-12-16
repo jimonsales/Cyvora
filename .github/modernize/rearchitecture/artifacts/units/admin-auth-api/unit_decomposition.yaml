@@ -1,0 +1,9 @@
+unit: admin-auth-api
+commit: false
+candidate_splits:
+  - id: admin/src/app/api/auth/[action]/route.ts:1
+    drivers: [concern_split, lifecycle_split]
+    rationale: "The catch-all route groups sign-in, MFA enrollment/challenge, step-up reauthentication, password recovery/reset, token refresh and logout."
+    source_slice:
+      file: admin/src/app/api/auth/[action]/route.ts
+      lines: [1, 451]

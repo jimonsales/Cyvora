@@ -1,0 +1,72 @@
+user_intent:
+  raw_request: "Complete the full MySQL replatform before any live deployment."
+  inferred_acceptance:
+    - "Laravel/MySQL owns the supported application data and API flows."
+    - "Admin authentication, authorization, MFA, recovery and account lifecycle do not depend on Supabase."
+    - "All available callers use the approved Laravel API contract."
+    - "Unavailable Android and public website callers are not guessed or claimed complete."
+  cleanup_required: false
+strategy: phased
+runtime_reachable:
+  - admin/src/app/login/page.tsx
+  - admin/src/app/forgot-password/page.tsx
+  - admin/src/app/password/reset/page.tsx
+  - admin/src/app/(panel)/page.tsx
+  - admin/src/app/(panel)/layout.tsx
+  - admin/src/app/(panel)/[section]/page.tsx
+  - admin/src/app/(panel)/families/[familyId]/page.tsx
+  - admin/src/app/api/auth/[action]/route.ts
+  - admin/src/app/api/admin/[...path]/route.ts
+  - laravel/app/Console/Commands/Admin/ProvisionAdmin.php
+  - laravel/routes/web.php
+  - laravel/routes/api.php
+  - supabase/functions/cyvora-api/index.ts
+  - supabase/functions/family-invitations/index.ts
+  - supabase/functions/scam-intelligence/index.ts
+must_rewrite:
+  - path: laravel/app/Admin/AdminSession.php
+    reason: "Laravel Admin session stores Supabase tokens and MFA state."
+  - path: laravel/app/Services/SupabaseAdminAuth.php
+    reason: "Laravel login, MFA and recovery call Supabase Auth."
+  - path: laravel/app/Services/SupabaseAdminClient.php
+    reason: "Laravel Admin HTTP and provisioning paths call Supabase Auth/REST."
+  - path: laravel/app/Services/SupabaseAdminRepository.php
+    reason: "Admin read paths query Supabase REST resources."
+  - path: laravel/app/Console/Commands/Admin/ProvisionAdmin.php
+    reason: "The privileged CLI currently assigns roles in Supabase Auth and writes Supabase audit rows."
+  - path: admin/src/lib/admin/auth.ts
+    reason: "Next.js authorization revalidates Supabase identity, MFA and directory state."
+  - path: admin/src/lib/admin/session.ts
+    reason: "Next.js session stores Supabase access and refresh tokens."
+  - path: admin/src/lib/admin/rest.ts
+    reason: "Admin data and mutation services issue Supabase REST requests."
+  - path: admin/src/lib/admin/supabase.ts
+    reason: "Next.js identity and service-role Supabase clients are created here."
+  - path: admin/src/lib/admin/audit.ts
+    reason: "Admin audit writes are backed by Supabase."
+  - path: admin/src/app/api/auth/[action]/route.ts
+    reason: "Authentication actions are bound to Supabase Auth and MFA."
+  - path: admin/src/app/api/admin/[...path]/route.ts
+    reason: "Admin mutations currently use Supabase-backed services."
+  - path: supabase/functions/cyvora-api/index.ts
+    reason: "Application API actions and scan-job enqueueing currently use Supabase."
+  - path: supabase/functions/family-invitations/index.ts
+    reason: "Invitation lifecycle and family authorization currently use Supabase."
+  - path: supabase/functions/scam-intelligence/index.ts
+    reason: "Community intelligence, analysis, quota and account actions currently use Supabase."
+copy_as_is:
+  - path: laravel/database/migrations/2026_12_11_210100_create_cyvora_replatform_schema.php
+    reason: "Already verified on disposable MariaDB; preserve as the current schema baseline pending later evidence."
+  - path: supabase/migrations
+    reason: "Historical PostgreSQL migration evidence remains; no request requires deleting history."
+legacy_allowed_to_remain:
+  - "Historical Supabase SQL migrations and source references until their runtime callers are replaced and cutover is separately approved."
+  - "The existing Admin presentation components unless a required API/auth contract change forces a caller update."
+defer_cleanup:
+  - "Remove unused Supabase runtime packages and code only after all available callers and deployed release gates are verified."
+  - "Do not infer or rewrite Android/public website source; those repositories are absent."
+full_rewrite_reason: null
+implementation_rule: >
+  Use must_rewrite as implementation scope, not the inventory of source_anchors.
+  Do not implement account migration or deploy until the shared identity/MFA/API
+  contract is approved and missing caller source is restored.

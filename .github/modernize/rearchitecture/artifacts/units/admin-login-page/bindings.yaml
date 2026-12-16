@@ -1,0 +1,9 @@
+unit: admin-login-page
+bindings:
+  - type: route-declaration
+    name: "Next.js App Router page"
+    source_loc: admin/src/app/login/page.tsx:5
+    target: "LoginPage"
+    must_appear_in_target: true
+    notes: "Reads search parameters and encrypted server session."
+runtime_config: []

@@ -51,6 +51,7 @@ import {
 } from "../_shared/trusted-intelligence.ts";
 import type { Database, Json } from "../_shared/database.types.ts";
 import { classifyScamContent } from "./scam-patterns.ts";
+import { getSupabaseServiceKey } from "../_shared/supabase-keys.ts";
 
 type AdminClient = SupabaseClient<Database>;
 
@@ -1362,7 +1363,7 @@ async function handleRequest(
   }
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
-  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const serviceRoleKey = getSupabaseServiceKey();
   if (!supabaseUrl || !serviceRoleKey) {
     console.error("Scam intelligence: Supabase environment is incomplete.");
     return jsonResponse(500, { error: "Scam intelligence is not configured." });

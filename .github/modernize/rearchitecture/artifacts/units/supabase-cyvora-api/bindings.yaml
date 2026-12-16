@@ -1,0 +1,15 @@
+unit: supabase-cyvora-api
+bindings:
+  - type: route-declaration
+    name: "Supabase Edge Function"
+    source_loc: supabase/functions/cyvora-api/index.ts:762
+    target: "POST /functions/v1/cyvora-api"
+    must_appear_in_target: true
+    notes: "Supabase config enables gateway JWT verification; handler also resolves user and MFA."
+runtime_config:
+  - key: "SUPABASE_URL, SUPABASE_ANON_KEY or SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY"
+    source_loc: supabase/functions/cyvora-api/index.ts:82
+    source: env
+    default_value: ""
+    must_appear_in_target: true
+    notes: "Server-only credentials; never expose or migrate secrets into client bundles."

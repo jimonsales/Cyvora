@@ -1737,7 +1737,7 @@ test("provider integrations keep credentials in server-side adapters", async () 
   assert.doesNotMatch(networkAnalysis, /\bfetch\s*\(/);
   assert.deepEqual(
     [...config.matchAll(/^\[functions\.([^\]]+)\]/gm)].map((match) => match[1]).sort(),
-    ["cyvora-api", "family-invitations", "scam-intelligence"],
+    ["cyvora-api", "cyvora-worker", "family-invitations", "scam-intelligence"],
   );
 });
 

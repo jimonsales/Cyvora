@@ -1,0 +1,19 @@
+unit: admin-dashboard-page
+side_effects: []
+branches:
+  - source_loc: admin/src/app/(panel)/page.tsx:7
+    condition: "The authenticated role cannot view the dashboard."
+    behavior: "Redirect to the intelligence page."
+    must_preserve: true
+  - source_loc: admin/src/app/(panel)/page.tsx:6
+    condition: "Dashboard permission is present."
+    behavior: "Render role-aware dashboard data."
+    must_preserve: true
+error_paths:
+  - source_loc: admin/src/lib/admin/auth.ts:41
+    trigger: "Identity, MFA, directory, permission, or Supabase verification fails."
+    outcome: "Redirect, reject with an authorization status, or surface service unavailability."
+    contract: "Protected page does not render for invalid, suspended, unauthorized, or unverified sessions."
+    must_preserve: true
+concurrency:
+  model: event-loop

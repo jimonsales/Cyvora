@@ -1,0 +1,9 @@
+unit: laravel-admin-web
+commit: false
+candidate_splits:
+  - id: laravel/routes/web.php:12
+    drivers: [concern_split, lifecycle_split]
+    rationale: "The Admin route group combines public auth lifecycle pages, protected management reads, sensitive mutations and audit surfaces."
+    source_slice:
+      file: laravel/routes/web.php
+      lines: [12, 118]

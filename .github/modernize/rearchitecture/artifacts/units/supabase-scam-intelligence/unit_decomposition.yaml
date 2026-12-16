@@ -1,0 +1,9 @@
+unit: supabase-scam-intelligence
+commit: false
+candidate_splits:
+  - id: supabase/functions/scam-intelligence/index.ts:1-1955
+    drivers: [concern_split, execution_model_split, data_ownership_split]
+    rationale: "The function combines account deletion, community reporting, moderation, dataset lifecycle, assistant/provider analysis and scan notifications."
+    source_slice:
+      file: supabase/functions/scam-intelligence/index.ts
+      lines: [1, 1955]

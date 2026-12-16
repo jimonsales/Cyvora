@@ -3,8 +3,12 @@
 The Laravel 13 application in this directory is Cyvora's privileged,
 server-rendered Super Admin panel. The Flutter regular-user client was removed
 from this repository on 2026-12-03. Supabase remains the authentication,
-database, Row Level Security, and Edge Function backend. See the
-[architecture map](../docs/CYVORA_ARCHITECTURE.md).
+primary application-data, Row Level Security, and Edge Function backend. A
+Laravel/MySQL replatform is in progress: its schema and public submission API
+are partial. All six Laravel migrations passed against a disposable MariaDB
+11.8 instance; no hosted database has been migrated.
+See the [architecture map](../docs/CYVORA_ARCHITECTURE.md) and
+[Alwaysdata deployment instructions](../docs/CYVORA_SUPER_ADMIN_DEPLOYMENT.md#3a-host-laravel-on-alwaysdata).
 
 ## What is implemented
 
@@ -66,13 +70,33 @@ private Laravel session/cache store; sessions contain encrypted Supabase
 tokens. Add the password-reset callback to Supabase Auth's allowed redirect
 URLs.
 
-The Laravel database is used for Laravel's own framework state and sessions;
-Cyvora application data remains in Supabase. Run Laravel's migrations against
-the configured Laravel database:
+Most Cyvora application data remains in Supabase; the public feedback/security
+submission slice uses Laravel's database. For local development, migrate only
+the configured disposable database. The migrations passed against disposable
+MariaDB 11.8, but applying them to a host still requires a verified backup and
+owner approval; see the [Alwaysdata deployment
+instructions](../docs/CYVORA_SUPER_ADMIN_DEPLOYMENT.md#3a-host-laravel-on-alwaysdata).
 
 ```powershell
 php artisan migrate
 ```
+
+## Local Android demo API
+
+For local-only phone testing, set `CYVORA_LOCAL_MOBILE_DEMO_AUTH=true` in the
+Laravel environment, keep `APP_ENV=local` and `APP_DEBUG=true`, run the
+migrations, and seed the local demo account. Point Android's `LARAVEL_API_URL`
+at this server; use the machine's LAN address for a physical phone. The
+`/api/mobile/app` endpoint requires a valid mobile bearer token and supports
+the app's profile, settings, family, alerts, scan-history, and local
+message/link-analysis flows. Demo auth is hidden outside local/testing mode;
+do not enable this gate in production. Authenticated mobile API actions are
+limited to 60 requests per minute per account.
+
+The local analyzer is deterministic and does not fetch links or use AI.
+AI-backed analysis and queued full scans require the configured Supabase
+services. Local scan history stores analysis metadata, not submitted message or
+URL content.
 
 ## Supabase deployment and first administrator
 

@@ -1,0 +1,28 @@
+unit: supabase-scam-intelligence
+side_effects:
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1474
+    effect: "Account deletion cleans user Storage before deleting the Supabase Auth account."
+    must_preserve: true
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1548
+    effect: "Community indicator reports consume a quota and are submitted for review."
+    must_preserve: true
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1590
+    effect: "Assistant chat validates conversation, checks quota and invokes analysis/provider paths."
+    must_preserve: true
+branches:
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1512
+    condition: "Action requests review/dispute/dataset operations."
+    behavior: "Require a server-assigned moderator or administrator role as appropriate."
+    must_preserve: true
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1474
+    condition: "Storage cleanup fails before account deletion."
+    behavior: "Return service-unavailable error and do not delete the Auth account."
+    must_preserve: true
+error_paths:
+  - source_loc: supabase/functions/scam-intelligence/index.ts:1956
+    trigger: "Request processing throws or a notification reservation remains pending."
+    outcome: "Return generic failure and release the notification scan reservation in finally."
+    contract: "JSON error; cleanup attempt runs regardless of request result."
+    must_preserve: true
+concurrency:
+  model: event-loop

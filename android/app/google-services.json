@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "430208432429",
+    "project_id": "cyvora-ad42c",
+    "storage_bucket": "cyvora-ad42c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:430208432429:android:c7b00416f7d12fa4f83ba4",
+        "android_client_info": {
+          "package_name": "com.cyvora.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD5V953uU6oX2f6l-R08p_bZdrqznaqv64"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
