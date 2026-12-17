@@ -12,8 +12,14 @@ use App\Http\Controllers\Controller;
 use App\Services\AdminAuditLogger;
 use App\Services\SupabaseAdminAuth;
 use App\Services\SupabaseAdminClient;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 class AuthController extends Controller
@@ -28,7 +34,7 @@ class AuthController extends Controller
         SupabaseAdminAuth $auth,
         AdminSession $adminSession,
         AdminAuditLogger $audit,
-    ): RedirectResponse|View {
+    ): RedirectResponse|Response|View {
         $credentials = $request->validate([
             'email' => ['required', 'email', 'max:254'],
             'password' => ['required', 'string', 'max:1024'],
@@ -164,7 +170,7 @@ class AuthController extends Controller
         return view('admin.auth.mfa-enroll', [
             'secret' => $pending['mfa_enrollment_secret'],
             'uri' => $pending['mfa_enrollment_uri'],
-            'qrCode' => $pending['mfa_enrollment_qr_code'],
+            'qrCode' => $this->renderQrCode($pending['mfa_enrollment_uri']),
         ]);
     }
 
@@ -562,14 +568,48 @@ class AuthController extends Controller
         Request $request,
         SupabaseAdminClient $client,
         AdminAuditLogger $audit,
-    ): RedirectResponse|View {
+    ): RedirectResponse|Response|View {
         $data = $request->validate([
             'access_token' => ['required', 'string', 'min:20', 'max:4096'],
+            'refresh_token' => ['nullable', 'string', 'max:4096'],
             'password' => ['required', 'string', 'min:12', 'max:128', 'confirmed'],
         ]);
 
         try {
-            $client->updatePassword($data['access_token'], $data['password']);
+            try {
+                $client->updatePassword($data['access_token'], $data['password']);
+            } catch (SupabaseRequestException $exception) {
+                $refreshToken = $data['refresh_token'] ?? null;
+                if ($exception->status !== 401 || ! is_string($refreshToken) || $refreshToken === '') {
+                    throw $exception;
+                }
+
+                $session = $client->refreshSession($refreshToken);
+                $refreshedAccessToken = $session['access_token'] ?? null;
+                if (! is_string($refreshedAccessToken) || $refreshedAccessToken === '') {
+                    throw $exception;
+                }
+
+                $client->updatePassword($refreshedAccessToken, $data['password']);
+            }
+
+        } catch (SupabaseRequestException $exception) {
+            if (! in_array($exception->status, [400, 401, 403], true)) {
+                throw $exception;
+            }
+
+            return back()->withErrors(['access_token' => 'The recovery link is invalid or expired.']);
+        } catch (SupabaseConfigurationException|SupabaseUnavailableException $exception) {
+            Log::warning('Admin password update could not reach Supabase.', [
+                'reason' => $exception instanceof SupabaseConfigurationException ? 'configuration' : 'connection',
+            ]);
+
+            return response()->view('admin.errors.unavailable', [
+                'message' => 'Password reset is temporarily unavailable.',
+            ], 503);
+        }
+
+        try {
             $audit->record(
                 $request,
                 null,
@@ -578,16 +618,14 @@ class AuthController extends Controller
                 null,
                 'succeeded',
             );
-        } catch (SupabaseRequestException $exception) {
-            if (! in_array($exception->status, [400, 401, 403], true)) {
-                throw $exception;
-            }
+        } catch (SupabaseRequestException|SupabaseConfigurationException|SupabaseUnavailableException $exception) {
+            Log::warning('Admin password was updated but its audit event could not be recorded.', [
+                'exception_type' => $exception::class,
+            ]);
 
-            return back()->withErrors(['access_token' => 'The recovery link is invalid or expired.']);
-        } catch (SupabaseConfigurationException|SupabaseUnavailableException) {
-            return response()->view('admin.errors.unavailable', [
-                'message' => 'Password reset is temporarily unavailable.',
-            ], 503);
+            return redirect()
+                ->route('admin.login')
+                ->with('status', 'Password updated. Sign in with your new password. Audit logging was temporarily unavailable.');
         }
 
         return redirect()
@@ -610,5 +648,13 @@ class AuthController extends Controller
         }
 
         throw new AdminAccessDeniedException;
+    }
+
+    private function renderQrCode(string $uri): string
+    {
+        $renderer = new ImageRenderer(new RendererStyle(220), new SvgImageBackEnd);
+        $svg = (new Writer($renderer))->writeString($uri);
+
+        return 'data:image/svg+xml;base64,'.base64_encode($svg);
     }
 }

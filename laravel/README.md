@@ -1,14 +1,11 @@
-# Cyvora Super Admin panel
+# Cyvora Official Website and Super Admin
 
-The Laravel 13 application in this directory is Cyvora's privileged,
-server-rendered Super Admin panel. The Flutter regular-user client was removed
-from this repository on 2026-12-03. Supabase remains the authentication,
-primary application-data, Row Level Security, and Edge Function backend. A
-Laravel/MySQL replatform is in progress: its schema and public submission API
-are partial. All six Laravel migrations passed against a disposable MariaDB
-11.8 instance; no hosted database has been migrated.
-See the [architecture map](../docs/CYVORA_ARCHITECTURE.md) and
-[Alwaysdata deployment instructions](../docs/CYVORA_SUPER_ADMIN_DEPLOYMENT.md#3a-host-laravel-on-alwaysdata).
+This Laravel 13 application serves Cyvora's public website and privileged,
+server-rendered Super Admin panel. Supabase provides Admin authentication and
+primary application data; public website submissions are stored in the
+configured Laravel database. The wider Laravel/MySQL replatform is partial.
+
+See the [Render deployment guide](DEPLOYMENT.md) before publishing.
 
 ## What is implemented
 
@@ -29,8 +26,17 @@ See the [architecture map](../docs/CYVORA_ARCHITECTURE.md) and
 - User suspension/reactivation and a separately reviewed account-deletion
   workflow. Destructive operations require confirmation; deletion execution
   is restricted to an independent Super Admin reviewer.
+- Super Admin family creation, settings, deletion, and emailed member invites;
+  administrator role revocation with protection for the last Super Admin.
 - Fresh MFA reauthentication before account, family, moderation, deletion,
   dataset-release, and administrator-role changes.
+- Official Cyvora Android app website with verified feature and permission
+  information, published Terms and Privacy pages, feedback form, and
+  responsible security-report form. Feedback and reports are stored in the
+  configured Laravel database with contact details retained only when feedback
+  contact is permitted.
+- The Super Admin dashboard includes recent public feedback and a new-feedback
+  count; access is limited to the `super_admin` role and views are audited.
 
 The panel intentionally does not display private message content, invitation
 tokens, authentication tokens, AI secrets, per-user usage, or unredacted family
@@ -49,6 +55,16 @@ Copy-Item .env.example .env
 php artisan key:generate
 ```
 
+On Windows, start the local web server with the CA bundle enabled in the
+actual PHP web worker:
+
+```powershell
+.\scripts\serve-local.cmd
+```
+
+Do not use `php artisan serve` for this setup: its child web process does not
+inherit the CLI CA-bundle options required to verify Supabase TLS.
+
 Set the following server-only values in `.env`:
 
 ```dotenv
@@ -56,26 +72,47 @@ APP_ENV=local
 APP_DEBUG=true
 APP_URL=http://localhost:8000
 SUPABASE_URL=https://YOUR_PROJECT.supabase.co
-SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
-SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_ONLY_SERVICE_ROLE_KEY
+SUPABASE_PUBLISHABLE_KEYS='{"default":"YOUR_PUBLISHABLE_KEY"}'
+SUPABASE_SECRET_KEYS='{"default":"YOUR_SERVER_ONLY_SECRET_KEY"}'
 SUPER_ADMIN_PASSWORD_RESET_REDIRECT_URL=https://admin.example.com/admin/password/reset
 ```
 
-Use the production host's secure secret store for the service-role key. Never
-put it in Vite variables, Blade output, client configuration, source control,
-or a browser request. Production requires HTTPS for `SUPABASE_URL`; local
-development may use a local Supabase HTTP URL. Set `APP_DEBUG=false`, use HTTPS,
-and set `SESSION_SECURE_COOKIE=true` in production. Configure a durable,
+The key maps must contain a `default` entry or exactly one key. The panel also
+accepts the deprecated `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
+variables when the corresponding key map is unset. Keep secret keys in the
+production host's secure secret store; never put them in Vite variables, Blade
+output, client configuration, source control, or a browser request. Do not use
+`SUPABASE_DB_URL` for the panel. Production requires HTTPS for `SUPABASE_URL`;
+new `sb_secret_` keys are sent only as `apikey`; legacy JWT service-role keys
+also require the Bearer header.
+local development may use a local Supabase HTTP URL. Set `APP_DEBUG=false`, use
+HTTPS, and set `SESSION_SECURE_COOKIE=true` in production. Configure a durable,
 private Laravel session/cache store; sessions contain encrypted Supabase
 tokens. Add the password-reset callback to Supabase Auth's allowed redirect
-URLs.
+URLs. For local Super Admin invitations, add
+`http://localhost:8000/admin/password/reset` to the Supabase Auth redirect
+allowlist; in production, use the HTTPS Admin origin instead. Laravel's
+`admin:invite` command sends invitations with `url('/admin/password/reset')` as
+the Supabase `redirect_to` target. The password page accepts access and refresh
+token fragments for recovery and invitations, then removes them from the browser
+address bar. If Supabase rejects an expired access token, Laravel uses the
+one-time refresh token to retry the password update; neither token is saved in
+the panel session.
+The Admin CSP allows same-origin scripts only. Laravel Boost's browser logger
+injection is disabled in `config/boost.php` because it adds an inline script;
+do not weaken the CSP to re-enable it.
 
-Most Cyvora application data remains in Supabase; the public feedback/security
-submission slice uses Laravel's database. For local development, migrate only
-the configured disposable database. The migrations passed against disposable
-MariaDB 11.8, but applying them to a host still requires a verified backup and
-owner approval; see the [Alwaysdata deployment
-instructions](../docs/CYVORA_SUPER_ADMIN_DEPLOYMENT.md#3a-host-laravel-on-alwaysdata).
+Family invitation emails use Laravel's configured mail transport. Configure a
+real delivery transport (`MAIL_MAILER=smtp` or another supported provider) and
+its server-only credentials before sending family invites. Log/array transports
+are rejected because they do not deliver messages.
+
+Most Cyvora application data remains in Supabase; public feedback and
+security-report forms use Laravel's database. The published Terms and Privacy
+pages are available at `/terms` and `/privacy`. Customer account signup and
+login are not provided by this Laravel application. For local development,
+migrate only the configured disposable database. Do not point local migrations
+at a hosted database.
 
 ```powershell
 php artisan migrate
@@ -109,19 +146,21 @@ this in a staging project first. Neither a successful Laravel test run nor a
 local route list proves that a Supabase migration or Edge Function has been
 applied to a remote project.
 
-Create and verify the first administrator through the trusted provisioning
-path. The account must already exist in Supabase Auth and have a confirmed
-email:
+Invite the first administrator from Laravel, then verify the account before
+assigning its server-trusted role:
 
 ```powershell
+php artisan admin:invite admin@example.com
 php artisan admin:provision admin@example.com super_admin
 ```
 
-Only a trusted operator with access to the server-side service-role key should
-run this command. On first sign-in, the administrator must enroll and verify a
-TOTP factor before the panel creates an authenticated session. Subsequent role
-assignment is available to Super Admins in the panel. Do not assign roles
-through `user_metadata` or client-side settings.
+The invited user must accept the email and confirm the account before
+`admin:provision` can succeed. Only a trusted operator with access to the
+server-side service-role key should run these commands. On first sign-in, the
+administrator must enroll and verify a TOTP factor before the panel creates an
+authenticated session. Subsequent role assignment is available to Super Admins
+in the panel. Do not assign roles through `user_metadata` or client-side
+settings.
 
 ## Role boundaries
 
@@ -175,9 +214,7 @@ php artisan test --compact
 php artisan route:list --path=admin
 ```
 
-Automated Laravel tests use HTTP fakes. The current local suite has 28 tests;
-it does not replace staging verification for SQL privileges and append-only
-behavior, RLS role separation, live Auth/MFA, Edge Function reviewer gates,
-failure handling, or administrative audit events. See the [full security
-audit](../docs/CYVORA_FULL_SECURITY_AUDIT.md) and [deployment
-guide](../docs/CYVORA_SUPER_ADMIN_DEPLOYMENT.md).
+Automated Laravel tests use HTTP fakes. They do not replace staging
+verification for SQL privileges, RLS role separation, live Auth/MFA, Edge
+Function behavior, or administrative audit events. See the [deployment
+guide](DEPLOYMENT.md) before publishing.

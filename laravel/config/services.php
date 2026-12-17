@@ -1,5 +1,7 @@
 <?php
 
+use App\Support\SupabaseApiKeyResolver;
+
 return [
 
     /*
@@ -37,10 +39,16 @@ return [
 
     'supabase' => [
         'url' => env('SUPABASE_URL'),
-        'anon_key' => env('SUPABASE_ANON_KEY'),
-        'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
-        'timeout' => (int) env('SUPABASE_TIMEOUT', 5),
-        'connect_timeout' => (int) env('SUPABASE_CONNECT_TIMEOUT', 2),
+        'anon_key' => SupabaseApiKeyResolver::resolve(
+            env('SUPABASE_PUBLISHABLE_KEYS'),
+            env('SUPABASE_ANON_KEY'),
+        ),
+        'service_role_key' => SupabaseApiKeyResolver::resolve(
+            env('SUPABASE_SECRET_KEYS'),
+            env('SUPABASE_SERVICE_ROLE_KEY'),
+        ),
+        'timeout' => (int) env('SUPABASE_TIMEOUT', 15),
+        'connect_timeout' => (int) env('SUPABASE_CONNECT_TIMEOUT', 5),
         'admin_password_reset_redirect' => env('SUPER_ADMIN_PASSWORD_RESET_REDIRECT_URL'),
     ],
 

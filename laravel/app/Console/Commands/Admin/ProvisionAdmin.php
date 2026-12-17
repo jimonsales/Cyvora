@@ -4,6 +4,7 @@ namespace App\Console\Commands\Admin;
 
 use App\Admin\AdminRole;
 use App\Exceptions\SupabaseRequestException;
+use App\Exceptions\SupabaseUnavailableException;
 use App\Services\SupabaseAdminClient;
 use App\Services\SupabaseAdminRepository;
 use Illuminate\Console\Attributes\Description;
@@ -56,12 +57,10 @@ class ProvisionAdmin extends Command
         $this->writeAudit($client, $requestId, $user['id'], 'started', $auditMetadata);
 
         try {
-            $client->updateAuthUser($user['id'], [
-                'app_metadata' => ['role' => $role->value],
-            ]);
-        } catch (SupabaseRequestException $exception) {
+            $client->updateAuthUserRole($user['id'], $role->value);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
             $this->writeAudit($client, $requestId, $user['id'], 'failed', $auditMetadata + [
-                'http_status' => $exception->status,
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
             ]);
             $this->error('Supabase rejected the role assignment.');
 

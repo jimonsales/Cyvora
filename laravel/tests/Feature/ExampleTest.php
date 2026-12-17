@@ -10,10 +10,11 @@ class ExampleTest extends TestCase
     /**
      * A basic test example.
      */
-    public function test_the_root_route_redirects_to_super_admin_sign_in(): void
+    public function test_the_root_route_serves_the_public_website(): void
     {
         $response = $this->get('/');
 
-        $response->assertRedirect(route('admin.login'));
+        $response->assertOk()
+            ->assertSee('The official Cyvora app website');
     }
 }

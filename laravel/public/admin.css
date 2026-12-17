@@ -79,6 +79,13 @@ progress { accent-color: var(--green); height: 8px; width: 100%; }
 .activity-row strong, .activity-row small { display: block; }
 .activity-row strong { font-size: 12px; text-transform: capitalize; }
 .activity-row small, .activity-row time { color: var(--muted); font-size: 10px; }
+.feedback-row { align-items: flex-start; }
+.feedback-content { overflow-wrap: anywhere; }
+.feedback-content a { color: var(--cyan); }
+.feedback-content p { color: var(--text); font-size: 13px; line-height: 1.6; margin: 8px 0 0; white-space: pre-wrap; }
+.feedback-status-form { align-items: center; display: flex; flex: none; gap: 7px; }
+.feedback-status-form select { min-height: 32px; padding: 5px 7px; }
+.feedback-status-form .button { min-height: 32px; padding: 0 9px; }
 .availability-panel { align-items: center; display: grid; gap: 12px 24px; grid-template-columns: 1fr auto; margin-top: 16px; }
 .availability-panel p { color: var(--muted); font-size: 12px; margin: 0; }
 .availability-note { grid-column: 1 / -1; }

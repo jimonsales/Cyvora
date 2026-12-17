@@ -6,6 +6,23 @@
     <div class="page-heading">
         <div><p class="eyebrow">ACCOUNT SAFETY</p><h1>Family protection</h1><p>Group-level metadata only. Private family communications are not accessible from this panel.</p></div>
     </div>
+    @if ($canManageFamilies)
+        <section class="panel">
+            <div class="panel-heading"><div><h2>Create a family</h2><p>Choose an existing, verified account that does not already belong to a family.</p></div></div>
+            <form method="post" action="{{ route('admin.families.store') }}" class="review-form">
+                @csrf
+                <label>Family name<input name="name" maxlength="80" required></label>
+                <label>Verified owner email<input name="owner_email" type="email" maxlength="254" required></label>
+                <label>Share reports with family members
+                    <select name="share_reports" required>
+                        <option value="true">Enabled</option>
+                        <option value="false">Disabled</option>
+                    </select>
+                </label>
+                <button class="button button-danger" type="submit">Create family</button>
+            </form>
+        </section>
+    @endif
     <section class="panel table-panel">
         <div class="table-summary">{{ number_format($total) }} family groups</div>
         @if (count($families) === 0)

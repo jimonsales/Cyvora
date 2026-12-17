@@ -35,7 +35,133 @@
             <article class="metric-card"><span>Low-risk scans</span><strong>{{ number_format($dashboard['low_risk_scans']) }}</strong><small>Risk classification: low</small></article>
             <article class="metric-card"><span>Family groups</span><strong>{{ number_format($dashboard['families']) }}</strong><small>Existing family records</small></article>
             <article class="metric-card"><span>Scam reports</span><strong>{{ number_format($dashboard['scam_reports']) }}</strong><small>Submitted report records</small></article>
+            @if ($feedback !== null)
+                <article class="metric-card"><span>New website feedback</span><strong>{{ number_format($pendingFeedbackCount) }}</strong><small>Awaiting review</small></article>
+            @endif
+            @if ($securityReports !== null)
+                <article class="metric-card"><span>New security reports</span><strong>{{ number_format($pendingSecurityReportCount) }}</strong><small>Awaiting review</small></article>
+            @endif
         </section>
+
+        @if ($feedback !== null)
+            <section class="panel">
+                <div class="panel-heading">
+                    <div><h2>Recent website feedback</h2><p>Latest user submissions. Contact details are shown only when the user opted in to a reply.</p></div>
+                    <span class="status-pill status-neutral">{{ number_format($pendingFeedbackCount) }} NEW</span>
+                </div>
+                @forelse ($feedback as $submission)
+                    <article class="activity-row feedback-row">
+                        <span class="activity-mark"></span>
+                        <div class="feedback-content">
+                            <strong>{{ $submission->subject ?: str($submission->category ?: 'contact')->replace('_', ' ')->title() }}</strong>
+                            <small>
+                                {{ $submission->name ?: 'Website user' }}
+                                @if ($submission->contact_allowed && $submission->contact_email)
+                                    · <a href="mailto:{{ $submission->contact_email }}">{{ $submission->contact_email }}</a>
+                                @else
+                                    · No reply requested
+                                @endif
+                                · {{ \Illuminate\Support\Carbon::parse($submission->created_at)->diffForHumans() }}
+                            </small>
+                            <p>{{ $submission->message }}</p>
+                        </div>
+                        <span class="status-pill {{ $submission->status === 'received' ? 'status-warning' : 'status-neutral' }}">
+                            {{ str($submission->status)->replace('_', ' ')->upper() }}
+                        </span>
+                        <form class="feedback-status-form" method="post" action="{{ route('admin.website-feedback.status', $submission->id) }}">
+                            @csrf
+                            <label class="sr-only" for="feedback-status-{{ $submission->id }}">Review status</label>
+                            <select id="feedback-status-{{ $submission->id }}" name="status">
+                                @foreach (['received' => 'New', 'in_review' => 'In review', 'resolved' => 'Resolved'] as $status => $label)
+                                    <option value="{{ $status }}" @selected($submission->status === $status)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <button class="button button-secondary" type="submit">Save</button>
+                        </form>
+                    </article>
+                @empty
+                    <div class="empty-state">No website feedback has been submitted yet.</div>
+                @endforelse
+                @if ($feedback->hasPages())
+                    <nav class="pagination" aria-label="Website feedback pages">
+                        <span>Page {{ $feedback->currentPage() }} of {{ $feedback->lastPage() }}</span>
+                        <div>
+                            @if ($feedback->onFirstPage())
+                                <span class="button button-secondary" aria-disabled="true">Previous</span>
+                            @else
+                                <a class="button button-secondary" href="{{ $feedback->previousPageUrl() }}">Previous</a>
+                            @endif
+                            @if ($feedback->hasMorePages())
+                                <a class="button button-secondary" href="{{ $feedback->nextPageUrl() }}">Next</a>
+                            @else
+                                <span class="button button-secondary" aria-disabled="true">Next</span>
+                            @endif
+                        </div>
+                    </nav>
+                @endif
+            </section>
+        @endif
+
+        @if ($securityReports !== null)
+            <section class="panel">
+                <div class="panel-heading">
+                    <div><h2>Recent security reports</h2><p>Responsible disclosure submissions. Treat report details as confidential and review only within authorized scope.</p></div>
+                    <span class="status-pill status-neutral">{{ number_format($pendingSecurityReportCount) }} NEW</span>
+                </div>
+                @forelse ($securityReports as $report)
+                    <article class="activity-row feedback-row">
+                        <span class="activity-mark"></span>
+                        <div class="feedback-content">
+                            <strong>Security report</strong>
+                            <small>
+                                @if ($report->reporter_email)
+                                    <a href="mailto:{{ $report->reporter_email }}">{{ $report->reporter_email }}</a>
+                                @else
+                                    Reporter did not provide an email
+                                @endif
+                                @if ($report->occurred_at)
+                                    · Reported occurrence {{ \Illuminate\Support\Carbon::parse($report->occurred_at)->format('M j, Y H:i') }}
+                                @endif
+                                · Submitted {{ \Illuminate\Support\Carbon::parse($report->created_at)->diffForHumans() }}
+                            </small>
+                            <p>{{ $report->summary }}</p>
+                        </div>
+                        <span class="status-pill {{ $report->status === 'received' ? 'status-warning' : 'status-neutral' }}">
+                            {{ str($report->status)->replace('_', ' ')->upper() }}
+                        </span>
+                        <form class="feedback-status-form" method="post" action="{{ route('admin.website-security-reports.status', $report->id) }}">
+                            @csrf
+                            <label class="sr-only" for="security-report-status-{{ $report->id }}">Security report review status</label>
+                            <select id="security-report-status-{{ $report->id }}" name="status">
+                                @foreach (['received' => 'New', 'in_review' => 'In review', 'resolved' => 'Resolved'] as $status => $label)
+                                    <option value="{{ $status }}" @selected($report->status === $status)>{{ $label }}</option>
+                                @endforeach
+                            </select>
+                            <button class="button button-secondary" type="submit">Save</button>
+                        </form>
+                    </article>
+                @empty
+                    <div class="empty-state">No security reports have been submitted yet.</div>
+                @endforelse
+                @if ($securityReports->hasPages())
+                    <nav class="pagination" aria-label="Security report pages">
+                        <span>Page {{ $securityReports->currentPage() }} of {{ $securityReports->lastPage() }}</span>
+                        <div>
+                            @if ($securityReports->onFirstPage())
+                                <span class="button button-secondary" aria-disabled="true">Previous</span>
+                            @else
+                                <a class="button button-secondary" href="{{ $securityReports->previousPageUrl() }}">Previous</a>
+                            @endif
+                            @if ($securityReports->hasMorePages())
+                                <a class="button button-secondary" href="{{ $securityReports->nextPageUrl() }}">Next</a>
+                            @else
+                                <span class="button button-secondary" aria-disabled="true">Next</span>
+                            @endif
+                        </div>
+                    </nav>
+                @endif
+            </section>
+        @endif
 
         @php
             $daily = collect($dashboard['daily'])->keyBy('day')->take(-14);

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -36,6 +37,19 @@ class SuperAdminAuthenticationTest extends TestCase
         $this->assertStringNotContainsString('secret-refresh-token', $storedSession);
         Http::assertSent(fn ($request): bool => str_contains($request->url(), '/auth/v1/token')
             && $request->hasHeader('apikey', 'anon-test-key'));
+    }
+
+    public function test_sign_in_shows_unavailable_page_when_supabase_configuration_is_missing(): void
+    {
+        config(['services.supabase.anon_key' => null]);
+
+        $this->post('/admin/login', [
+            'email' => 'admin@example.test',
+            'password' => 'correct horse battery staple',
+        ])
+            ->assertStatus(503)
+            ->assertViewIs('admin.errors.unavailable')
+            ->assertSee('Admin sign-in is unavailable.');
     }
 
     public function test_logout_revokes_the_supabase_session_and_clears_the_panel_session(): void
@@ -227,6 +241,91 @@ class SuperAdminAuthenticationTest extends TestCase
             ->assertSessionHas('status', 'If an authorized account exists, password recovery instructions have been sent.');
     }
 
+    public function test_password_reset_refreshes_an_expired_access_token_before_retrying(): void
+    {
+        $passwordUpdateAttempts = 0;
+        Http::fake(function (ClientRequest $request) use (&$passwordUpdateAttempts) {
+            if (str_contains($request->url(), '/auth/v1/token?grant_type=refresh_token')) {
+                return Http::response([
+                    'access_token' => 'refreshed-access-token-at-least-twenty',
+                    'refresh_token' => 'rotated-refresh-token-at-least-twenty',
+                ]);
+            }
+
+            if (str_contains($request->url(), '/auth/v1/user') && $request->method() === 'PUT') {
+                $authorization = $request->header('Authorization')[0] ?? '';
+                if ($authorization === 'Bearer refreshed-access-token-at-least-twenty') {
+                    return Http::response(['id' => 'test-user-id']);
+                }
+
+                $passwordUpdateAttempts++;
+
+                return Http::response(['message' => 'JWT expired'], 401);
+            }
+
+            if (str_contains($request->url(), '/rest/v1/admin_audit_logs')) {
+                return Http::response([], 201);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $this->post('/admin/password/reset', [
+            'access_token' => 'expired-access-token-at-least-twenty',
+            'refresh_token' => 'short-refresh-token',
+            'password' => 'valid-password-123',
+            'password_confirmation' => 'valid-password-123',
+        ])
+            ->assertRedirect(route('admin.login'))
+            ->assertSessionHas('status', 'Password updated. Sign in with your new password.');
+
+        $this->assertSame(1, $passwordUpdateAttempts);
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/auth/v1/token?grant_type=refresh_token')
+            && ($request->data()['refresh_token'] ?? null) === 'short-refresh-token');
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/auth/v1/user')
+            && $request->method() === 'PUT'
+            && $request->hasHeader('Authorization', 'Bearer refreshed-access-token-at-least-twenty'));
+    }
+
+    public function test_password_reset_reports_success_when_only_audit_logging_fails(): void
+    {
+        Http::fake(function (ClientRequest $request) {
+            if (str_contains($request->url(), '/auth/v1/user') && $request->method() === 'PUT') {
+                return Http::response(['id' => 'test-user-id']);
+            }
+
+            if (str_contains($request->url(), '/rest/v1/admin_audit_logs')) {
+                throw new ConnectionException('Audit log connection failed.');
+            }
+
+            return Http::response([], 404);
+        });
+
+        $this->post('/admin/password/reset', [
+            'access_token' => 'valid-access-token-at-least-twenty',
+            'password' => 'valid-password-123',
+            'password_confirmation' => 'valid-password-123',
+        ])
+            ->assertRedirect(route('admin.login'))
+            ->assertSessionHas(
+                'status',
+                'Password updated. Sign in with your new password. Audit logging was temporarily unavailable.',
+            );
+    }
+
+    public function test_password_reset_returns_service_unavailable_when_supabase_is_not_configured(): void
+    {
+        config(['services.supabase.url' => '']);
+
+        $this->post('/admin/password/reset', [
+            'access_token' => 'test-access-token-at-least-twenty',
+            'password' => 'valid-password-123',
+            'password_confirmation' => 'valid-password-123',
+        ])
+            ->assertServiceUnavailable()
+            ->assertSee('Password reset is temporarily unavailable.');
+    }
+
     public function test_privileged_account_without_a_verified_factor_must_enroll_before_access(): void
     {
         $pending = $this->authResponse('super_admin');
@@ -267,7 +366,7 @@ class SuperAdminAuthenticationTest extends TestCase
                     'totp' => [
                         'secret' => 'one-time-enrollment-secret',
                         'uri' => 'otpauth://totp/Cyvora:admin?secret=one-time-enrollment-secret',
-                        'qr_code' => 'data:image/svg+xml,setup',
+                        'qr_code' => 'broken-provider-image-data',
                     ],
                 ], 200);
             }
@@ -291,10 +390,15 @@ class SuperAdminAuthenticationTest extends TestCase
 
         $this->assertNull(session('admin.auth'));
         $this->get('/admin')->assertRedirect(route('admin.login'));
-        $this->get('/admin/mfa/enroll')
+        $enrollmentPage = $this->get('/admin/mfa/enroll')
             ->assertOk()
             ->assertSee('one-time-enrollment-secret')
             ->assertHeader('Cache-Control', 'no-store, private');
+        $html = html_entity_decode($enrollmentPage->getContent());
+        $this->assertSame(1, preg_match('/<img src="data:image\/svg\+xml;base64,([^"]+)"/', $html, $qrMatches));
+        $svg = base64_decode($qrMatches[1], true);
+        $this->assertIsString($svg);
+        $this->assertStringContainsString('<svg', $svg);
 
         $this->post('/admin/mfa/enroll', ['code' => '123456'])
             ->assertRedirect(route('admin.dashboard'));

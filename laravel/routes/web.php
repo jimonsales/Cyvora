@@ -3,11 +3,21 @@
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\ManagementController;
+use App\Http\Controllers\PublicWebsiteController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return redirect()->route('admin.login');
-});
+Route::get('/', [PublicWebsiteController::class, 'home'])->name('site.home');
+Route::get('/feedback', [PublicWebsiteController::class, 'feedback'])->name('site.feedback');
+Route::post('/feedback', [PublicWebsiteController::class, 'submitFeedback'])
+    ->middleware('throttle:website-feedback')
+    ->name('site.feedback.store');
+Route::get('/security-report', [PublicWebsiteController::class, 'securityReport'])
+    ->name('site.security-report');
+Route::post('/security-report', [PublicWebsiteController::class, 'submitSecurityReport'])
+    ->middleware('throttle:website-security')
+    ->name('site.security-report.store');
+Route::view('/terms', 'legal.terms')->name('legal.terms');
+Route::view('/privacy', 'legal.privacy')->name('legal.privacy');
 
 Route::middleware('admin.headers')->prefix('admin')->name('admin.')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -47,6 +57,12 @@ Route::middleware('admin.headers')->prefix('admin')->name('admin.')->group(funct
         Route::get('/', DashboardController::class)
             ->middleware('admin.permission:dashboard.view')
             ->name('dashboard');
+        Route::post('/website-feedback/{submissionId}/status', [DashboardController::class, 'updateFeedbackStatus'])
+            ->middleware('admin.permission:feedback.manage')
+            ->name('website-feedback.status');
+        Route::post('/website-security-reports/{submissionId}/status', [DashboardController::class, 'updateSecurityReportStatus'])
+            ->middleware('admin.permission:security_reports.manage')
+            ->name('website-security-reports.status');
         Route::get('/users', [ManagementController::class, 'users'])
             ->middleware('admin.permission:users.view')
             ->name('users.index');
@@ -68,12 +84,24 @@ Route::middleware('admin.headers')->prefix('admin')->name('admin.')->group(funct
         Route::post('/deletion-requests/{requestId}/execute', [ManagementController::class, 'executeDeletionRequest'])
             ->middleware(['admin.permission:users.delete.review', 'admin.reauth'])
             ->name('deletion-requests.execute');
+        Route::post('/families', [ManagementController::class, 'createFamily'])
+            ->middleware(['admin.permission:families.manage', 'admin.reauth'])
+            ->name('families.store');
         Route::get('/families', [ManagementController::class, 'families'])
             ->middleware('admin.permission:families.view')
             ->name('families.index');
         Route::get('/families/{familyId}', [ManagementController::class, 'familyDetails'])
             ->middleware('admin.permission:families.view')
             ->name('families.show');
+        Route::post('/families/{familyId}/update', [ManagementController::class, 'updateFamily'])
+            ->middleware(['admin.permission:families.manage', 'admin.reauth'])
+            ->name('families.update');
+        Route::post('/families/{familyId}/delete', [ManagementController::class, 'deleteFamily'])
+            ->middleware(['admin.permission:families.manage', 'admin.reauth'])
+            ->name('families.destroy');
+        Route::post('/families/{familyId}/invite', [ManagementController::class, 'inviteFamilyMember'])
+            ->middleware(['admin.permission:families.manage', 'admin.reauth'])
+            ->name('families.invite');
         Route::post('/family-invitations/{invitationId}/revoke', [ManagementController::class, 'revokeInvitation'])
             ->middleware(['admin.permission:families.invites.revoke', 'admin.reauth'])
             ->name('family-invitations.revoke');
@@ -116,5 +144,8 @@ Route::middleware('admin.headers')->prefix('admin')->name('admin.')->group(funct
         Route::post('/admins/role', [ManagementController::class, 'assignAdminRole'])
             ->middleware(['admin.permission:admins.manage', 'admin.reauth'])
             ->name('admins.role');
+        Route::post('/admins/{userId}/revoke-role', [ManagementController::class, 'revokeAdminRole'])
+            ->middleware(['admin.permission:admins.manage', 'admin.reauth'])
+            ->name('admins.role.revoke');
     });
 });

@@ -4,16 +4,21 @@ namespace App\Http\Controllers\Admin;
 
 use App\Admin\AdminIdentity;
 use App\Admin\AdminRole;
+use App\Admin\AdminSession;
 use App\Exceptions\SupabaseRequestException;
 use App\Exceptions\SupabaseUnavailableException;
 use App\Http\Controllers\Controller;
+use App\Mail\FamilyInvitationMail;
 use App\Services\AdminAuditLogger;
 use App\Services\SupabaseAdminClient;
 use App\Services\SupabaseAdminRepository;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Throwable;
 
 class ManagementController extends Controller
 {
@@ -193,7 +198,252 @@ class ManagementController extends Controller
             'families' => $result['data'],
             'total' => $result['total'],
             'page' => $page,
+            'canManageFamilies' => $this->admin($request)->can('families.manage'),
         ]);
+    }
+
+    public function createFamily(
+        Request $request,
+        SupabaseAdminRepository $repository,
+        SupabaseAdminClient $client,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        $name = $request->input('name');
+        if (is_string($name)) {
+            $request->merge(['name' => trim($name)]);
+        }
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:1', 'max:80', 'regex:/\S/u', 'not_regex:/[\x00-\x1F\x7F]/'],
+            'owner_email' => ['required', 'email', 'max:254'],
+            'share_reports' => ['required', 'in:true,false'],
+        ]);
+        $owner = $repository->userByEmail(mb_strtolower(trim($data['owner_email'])));
+
+        if (
+            $owner === null
+            || ! is_string($owner['id'] ?? null)
+            || ! is_string($owner['email'] ?? null)
+            || mb_strtolower($owner['email']) !== mb_strtolower(trim($data['owner_email']))
+            || ! is_string($owner['email_confirmed_at'] ?? null)
+            || $owner['email_confirmed_at'] === ''
+        ) {
+            return back()->withErrors(['owner_email' => 'A verified Supabase account is required for the family owner.']);
+        }
+        if ($repository->userHasFamilyMembership($owner['id'])) {
+            return back()->withErrors(['owner_email' => 'That account already belongs to a family.']);
+        }
+
+        $familyId = (string) Str::uuid();
+        $actor = $this->admin($request);
+        $audit->record($request, $actor, 'family.create', 'family', $familyId, 'started');
+
+        try {
+            $client->insert('families', [
+                'id' => $familyId,
+                'name' => trim($data['name']),
+                'owner_id' => $owner['id'],
+                'share_reports' => $data['share_reports'] === 'true',
+            ]);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
+            $audit->record($request, $actor, 'family.create', 'family', $familyId, 'failed', [
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
+            ]);
+
+            throw $exception;
+        }
+
+        $audit->record($request, $actor, 'family.create', 'family', $familyId, 'succeeded');
+
+        return redirect()->route('admin.families.show', $familyId)->with('status', 'The family was created for the verified account.');
+    }
+
+    public function updateFamily(
+        Request $request,
+        string $familyId,
+        SupabaseAdminRepository $repository,
+        SupabaseAdminClient $client,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        abort_unless(Str::isUuid($familyId), 404);
+        $name = $request->input('name');
+        if (is_string($name)) {
+            $request->merge(['name' => trim($name)]);
+        }
+        $data = $request->validate([
+            'name' => ['required', 'string', 'min:1', 'max:80', 'regex:/\S/u', 'not_regex:/[\x00-\x1F\x7F]/'],
+            'share_reports' => ['required', 'in:true,false'],
+        ]);
+        abort_if($repository->family($familyId) === null, 404);
+
+        $actor = $this->admin($request);
+        $audit->record($request, $actor, 'family.update', 'family', $familyId, 'started');
+
+        try {
+            $updated = $client->updateRows('families', ['id' => 'eq.'.$familyId], [
+                'name' => trim($data['name']),
+                'share_reports' => $data['share_reports'] === 'true',
+            ]);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
+            $audit->record($request, $actor, 'family.update', 'family', $familyId, 'failed', [
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
+            ]);
+
+            throw $exception;
+        }
+
+        if ($updated === []) {
+            $audit->record($request, $actor, 'family.update', 'family', $familyId, 'failed');
+
+            return back()->withErrors(['name' => 'The family was not found or changed before the update completed.']);
+        }
+
+        $audit->record($request, $actor, 'family.update', 'family', $familyId, 'succeeded');
+
+        return back()->with('status', 'Family details were updated.');
+    }
+
+    public function deleteFamily(
+        Request $request,
+        string $familyId,
+        SupabaseAdminRepository $repository,
+        SupabaseAdminClient $client,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        abort_unless(Str::isUuid($familyId), 404);
+        $family = $repository->family($familyId);
+        abort_if($family === null, 404);
+        $data = $request->validate([
+            'family_name_confirmation' => ['required', 'string', 'max:80'],
+            'confirmation' => ['required', 'in:DELETE FAMILY'],
+        ]);
+
+        if (
+            ! hash_equals($family['name'], trim($data['family_name_confirmation']))
+            || $data['confirmation'] !== 'DELETE FAMILY'
+        ) {
+            return back()->withErrors(['confirmation' => 'Enter the exact family name and type DELETE FAMILY to confirm.']);
+        }
+
+        $actor = $this->admin($request);
+        $audit->record($request, $actor, 'family.delete', 'family', $familyId, 'started');
+
+        try {
+            $deleted = $client->deleteRows('families', ['id' => 'eq.'.$familyId]);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
+            $audit->record($request, $actor, 'family.delete', 'family', $familyId, 'failed', [
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
+            ]);
+
+            throw $exception;
+        }
+
+        if ($deleted === []) {
+            $audit->record($request, $actor, 'family.delete', 'family', $familyId, 'failed');
+
+            return back()->withErrors(['confirmation' => 'The family was not found or could not be deleted.']);
+        }
+
+        $audit->record($request, $actor, 'family.delete', 'family', $familyId, 'succeeded');
+
+        return redirect()->route('admin.families.index')->with('status', 'The family and its membership and invitation records were deleted.');
+    }
+
+    public function inviteFamilyMember(
+        Request $request,
+        string $familyId,
+        SupabaseAdminRepository $repository,
+        SupabaseAdminClient $client,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        abort_unless(Str::isUuid($familyId), 404);
+        $data = $request->validate([
+            'email' => ['required', 'email', 'max:254'],
+            'role' => ['required', 'in:GUARDIAN,ADULT_MEMBER,CHILD_MEMBER'],
+        ]);
+        $family = $repository->family($familyId);
+        abort_if($family === null, 404);
+
+        $mailer = config('mail.default');
+        $transport = is_string($mailer) ? config('mail.mailers.'.$mailer.'.transport') : null;
+        if (! in_array($transport, ['smtp', 'ses', 'ses-v2', 'postmark', 'resend', 'mailgun', 'sendmail'], true)) {
+            return back()->withErrors(['email' => 'Email delivery is not configured. Configure a real Laravel mail transport before inviting family members.']);
+        }
+
+        $email = mb_strtolower(trim($data['email']));
+        $account = $repository->userByEmail($email);
+        if (
+            is_string($account['id'] ?? null)
+            && $repository->isFamilyMember($familyId, $account['id'])
+        ) {
+            return back()->withErrors(['email' => 'That account is already a family member.']);
+        }
+
+        $token = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $token);
+        $expiresAt = now()->addDays(7)->utc();
+        $actor = $this->admin($request);
+        $audit->record($request, $actor, 'family_invitation.send', 'family', $familyId, 'started', [
+            'role' => $data['role'],
+        ]);
+
+        try {
+            $invitationId = $client->createFamilyInvite(
+                $familyId,
+                $email,
+                $tokenHash,
+                $family['owner_id'],
+                $expiresAt->toIso8601String(),
+                $data['role'],
+            );
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
+            $audit->record($request, $actor, 'family_invitation.send', 'family', $familyId, 'failed', [
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
+                'phase' => 'create',
+                'role' => $data['role'],
+            ]);
+
+            return back()->withErrors(['email' => 'The invitation could not be created. Check for an existing invitation or the family invitation rate limit.']);
+        }
+
+        try {
+            Mail::to($email)->send(new FamilyInvitationMail(
+                $family['name'],
+                $data['role'],
+                $token,
+                $expiresAt->toIso8601String(),
+            ));
+        } catch (Throwable $exception) {
+            $cleanupSucceeded = false;
+            try {
+                $cleanupSucceeded = count($client->deleteRows('family_invites', ['id' => 'eq.'.$invitationId])) === 1;
+            } catch (Throwable $cleanupException) {
+                Log::warning('Family invitation email failed and pending invitation cleanup failed.', [
+                    'cleanup_exception_type' => $cleanupException::class,
+                ]);
+            }
+            Log::warning('Family invitation email delivery failed.', [
+                'exception_type' => $exception::class,
+                'cleanup_succeeded' => $cleanupSucceeded,
+            ]);
+
+            $audit->record($request, $actor, 'family_invitation.send', 'family_invitation', $invitationId, 'failed', [
+                'cleanup_succeeded' => $cleanupSucceeded,
+                'phase' => 'email_delivery',
+                'role' => $data['role'],
+            ]);
+
+            return back()->withErrors([
+                'email' => $cleanupSucceeded
+                    ? 'Email delivery failed. The pending invitation was removed; check mail settings and retry.'
+                    : 'Email delivery failed and the pending invitation may still exist. Review invitations before retrying.',
+            ]);
+        }
+
+        $audit->record($request, $actor, 'family_invitation.send', 'family_invitation', $invitationId, 'succeeded', [
+            'role' => $data['role'],
+        ]);
+
+        return back()->with('status', 'The family invitation email was sent.');
     }
 
     public function familyDetails(
@@ -203,16 +453,21 @@ class ManagementController extends Controller
         AdminAuditLogger $audit,
     ): View {
         abort_unless(Str::isUuid($familyId), 404);
-
+        $family = $repository->family($familyId);
+        abort_if($family === null, 404);
         $members = $repository->familyMembers($familyId);
         abort_if($members === [], 404);
-        $audit->record($request, $this->admin($request), 'family.security.view', 'family', $familyId, 'succeeded');
+        $actor = $this->admin($request);
+        $canManageFamilies = $actor->can('families.manage');
+        $audit->record($request, $actor, 'family.security.view', 'family', $familyId, 'succeeded');
 
         return view('admin.family-details', [
             'familyId' => $familyId,
+            'family' => $family,
             'members' => $members,
-            'invitations' => $repository->familyInvitations($familyId),
+            'invitations' => $repository->familyInvitations($familyId, $canManageFamilies),
             'securityEvents' => $repository->familySecurityEvents($familyId),
+            'canManageFamilies' => $canManageFamilies,
         ]);
     }
 
@@ -672,12 +927,14 @@ class ManagementController extends Controller
     ): View {
         $page = max(1, $request->integer('page', 1));
         $result = $repository->authAdmins($page);
-        $audit->record($request, $this->admin($request), 'admin.directory.view', 'admin_directory', null, 'succeeded');
+        $actor = $this->admin($request);
+        $audit->record($request, $actor, 'admin.directory.view', 'admin_directory', null, 'succeeded');
 
         return view('admin.admins', [
             'admins' => $result['data'],
             'nextPage' => $result['next_page'],
             'roles' => AdminRole::cases(),
+            'admin' => $actor,
         ]);
     }
 
@@ -718,12 +975,10 @@ class ManagementController extends Controller
         ]);
 
         try {
-            $client->updateAuthUser($user['id'], [
-                'app_metadata' => ['role' => $data['role']],
-            ]);
-        } catch (SupabaseRequestException $exception) {
+            $client->updateAuthUserRole($user['id'], $data['role']);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
             $audit->record($request, $actor, 'admin.role_change', 'admin_account', $user['id'], 'failed', [
-                'http_status' => $exception->status,
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
                 'new_role' => $data['role'],
             ]);
 
@@ -735,6 +990,59 @@ class ManagementController extends Controller
         ]);
 
         return back()->with('status', 'The server-assigned administrator role was updated.');
+    }
+
+    public function revokeAdminRole(
+        Request $request,
+        string $userId,
+        SupabaseAdminRepository $repository,
+        SupabaseAdminClient $client,
+        AdminAuditLogger $audit,
+    ): RedirectResponse {
+        abort_unless(Str::isUuid($userId), 404);
+        $data = $request->validate([
+            'email_confirmation' => ['required', 'email', 'max:254'],
+            'confirmation' => ['required', 'in:REVOKE ADMIN ROLE'],
+        ]);
+        $target = $repository->user($userId);
+        if ($target === null || ! is_string($target['email'] ?? null)) {
+            abort(404);
+        }
+
+        $actor = $this->admin($request);
+        if ($userId === $actor->id) {
+            abort(403);
+        }
+        if (! is_string($target['admin_role'] ?? null)) {
+            return back()->withErrors(['confirmation' => 'This account does not have an administrator role.']);
+        }
+        if (! hash_equals(mb_strtolower($target['email']), mb_strtolower($data['email_confirmation']))) {
+            return back()->withErrors(['email_confirmation' => 'The administrator email confirmation did not match.']);
+        }
+        if ($target['admin_role'] === AdminRole::SuperAdmin->value && $repository->superAdminCount() <= 1) {
+            return back()->withErrors(['confirmation' => 'The last Super Admin role cannot be revoked.']);
+        }
+
+        $audit->record($request, $actor, 'admin.role_revoke', 'admin_account', $userId, 'started', [
+            'previous_role' => $target['admin_role'],
+        ]);
+
+        try {
+            $client->updateAuthUserRole($userId, null);
+        } catch (SupabaseRequestException|SupabaseUnavailableException $exception) {
+            $audit->record($request, $actor, 'admin.role_revoke', 'admin_account', $userId, 'failed', [
+                'http_status' => $exception instanceof SupabaseRequestException ? $exception->status : null,
+                'previous_role' => $target['admin_role'],
+            ]);
+
+            throw $exception;
+        }
+
+        $audit->record($request, $actor, 'admin.role_revoke', 'admin_account', $userId, 'succeeded', [
+            'previous_role' => $target['admin_role'],
+        ]);
+
+        return back()->with('status', 'The administrator role was revoked.');
     }
 
     private function admin(Request $request): AdminIdentity

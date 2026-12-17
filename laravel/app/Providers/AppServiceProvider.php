@@ -89,5 +89,25 @@ class AppServiceProvider extends ServiceProvider
                     );
                 });
         });
+
+        RateLimiter::for('website-feedback', function (Request $request): Limit {
+            return Limit::perHour(5)
+                ->by(hash('sha256', (string) $request->ip()))
+                ->response(function (Request $request, array $headers) {
+                    return response()->view('website.rate-limited', [
+                        'message' => 'Too many feedback submissions. Please try again later.',
+                    ], 429, $headers + ['Cache-Control' => 'no-store']);
+                });
+        });
+
+        RateLimiter::for('website-security', function (Request $request): Limit {
+            return Limit::perHour(3)
+                ->by(hash('sha256', (string) $request->ip()))
+                ->response(function (Request $request, array $headers) {
+                    return response()->view('website.rate-limited', [
+                        'message' => 'Too many security reports. Please try again later.',
+                    ], 429, $headers + ['Cache-Control' => 'no-store']);
+                });
+        });
     }
 }

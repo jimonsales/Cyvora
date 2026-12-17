@@ -133,6 +133,49 @@ final class SupabaseAdminRepository
     }
 
     /**
+     * @return array<string, mixed>|null
+     */
+    public function family(string $familyId): ?array
+    {
+        return $this->client->selectPage(
+            'families',
+            [
+                'select' => 'id,name,owner_id,share_reports,created_at',
+                'id' => 'eq.'.$familyId,
+            ],
+            1,
+            1,
+        )['data'][0] ?? null;
+    }
+
+    public function userHasFamilyMembership(string $userId): bool
+    {
+        return $this->client->selectPage(
+            'admin_family_membership_directory',
+            [
+                'select' => 'user_id',
+                'user_id' => 'eq.'.$userId,
+            ],
+            1,
+            1,
+        )['total'] > 0;
+    }
+
+    public function isFamilyMember(string $familyId, string $userId): bool
+    {
+        return $this->client->selectPage(
+            'admin_family_membership_directory',
+            [
+                'select' => 'user_id',
+                'family_id' => 'eq.'.$familyId,
+                'user_id' => 'eq.'.$userId,
+            ],
+            1,
+            1,
+        )['total'] > 0;
+    }
+
+    /**
      * @return array{data: array<int, array<string, mixed>>, total: int}
      */
     public function datasets(string $accessToken, int $page = 1): array
@@ -169,18 +212,28 @@ final class SupabaseAdminRepository
     /**
      * @return array<int, array<string, mixed>>
      */
-    public function familyInvitations(string $familyId): array
+    public function familyInvitations(string $familyId, bool $includeDetails = false): array
     {
         return $this->client->selectPage(
-            'admin_family_invitation_directory',
+            $includeDetails ? 'family_invites' : 'admin_family_invitation_directory',
             [
-                'select' => 'id,family_id,created_at,expires_at,accepted_at',
+                'select' => $includeDetails
+                    ? 'id,family_id,invited_email,role,created_at,expires_at,accepted_at'
+                    : 'id,family_id,created_at,expires_at,accepted_at',
                 'family_id' => 'eq.'.$familyId,
                 'order' => 'created_at.desc',
             ],
             1,
             100,
         )['data'];
+    }
+
+    public function superAdminCount(): int
+    {
+        return $this->client->exactCount(
+            'admin_user_directory',
+            ['admin_role' => 'eq.super_admin'],
+        );
     }
 
     /**

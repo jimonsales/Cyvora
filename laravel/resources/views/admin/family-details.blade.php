@@ -5,9 +5,43 @@
 @section('content')
     @php($admin = request()->attributes->get('admin'))
     <div class="page-heading">
-        <div><p class="eyebrow">FAMILY PROTECTION</p><h1>Security details</h1><p>Family ID: <code>{{ $familyId }}</code>. Membership IDs and invitation state only; no communication content or invitation tokens are exposed.</p></div>
+        <div><p class="eyebrow">FAMILY PROTECTION</p><h1>{{ $family['name'] }}</h1><p>Family ID: <code>{{ $familyId }}</code>. No private communications or invitation tokens are exposed.</p></div>
         <a class="button button-secondary" href="{{ route('admin.families.index') }}">Back to families</a>
     </div>
+    <section class="panel">
+        <div class="panel-heading"><div><h2>Family settings</h2><p>Report sharing is {{ $family['share_reports'] ? 'enabled' : 'disabled' }}.</p></div></div>
+        @if ($canManageFamilies)
+            <form method="post" action="{{ route('admin.families.update', $familyId) }}" class="review-form">
+                @csrf
+                <label>Family name<input name="name" maxlength="80" value="{{ $family['name'] }}" required></label>
+                <label>Share reports with family members
+                    <select name="share_reports" required>
+                        <option value="true" @selected($family['share_reports'])>Enabled</option>
+                        <option value="false" @selected(! $family['share_reports'])>Disabled</option>
+                    </select>
+                </label>
+                <button class="button button-secondary" type="submit">Save settings</button>
+            </form>
+            <form method="post" action="{{ route('admin.families.invite', $familyId) }}" class="review-form">
+                @csrf
+                <label>Invitee email<input name="email" type="email" maxlength="254" required></label>
+                <label>Family role
+                    <select name="role" required>
+                        <option value="GUARDIAN">Guardian</option>
+                        <option value="ADULT_MEMBER">Adult member</option>
+                        <option value="CHILD_MEMBER">Child member</option>
+                    </select>
+                </label>
+                <button class="button button-secondary" type="submit">Send invitation email</button>
+            </form>
+            <form method="post" action="{{ route('admin.families.destroy', $familyId) }}" class="review-form">
+                @csrf
+                <label>Enter the exact family name<input name="family_name_confirmation" maxlength="80" placeholder="{{ $family['name'] }}" required></label>
+                <label>Type DELETE FAMILY<input name="confirmation" pattern="DELETE FAMILY" required></label>
+                <button class="button button-danger" type="submit">Delete family</button>
+            </form>
+        @endif
+    </section>
     <section class="panel">
         <div class="panel-heading"><div><h2>Memberships</h2><p>Visible memberships within this family group.</p></div></div>
         <div class="table-scroll">
@@ -21,17 +55,21 @@
         </div>
     </section>
     <section class="panel">
-        <div class="panel-heading"><div><h2>Invitations</h2><p>Email addresses and token hashes are intentionally excluded.</p></div></div>
+        <div class="panel-heading"><div><h2>Invitations</h2><p>{{ $canManageFamilies ? 'Delivery addresses and invitation lifecycle; tokens are never shown.' : 'Invitation lifecycle timestamps; invitee addresses and tokens are hidden.' }}</p></div></div>
         @if (count($invitations) === 0)
             <div class="empty-state">No invitations were found.</div>
         @else
             <div class="table-scroll">
-                <table><thead><tr><th>Invitation ID</th><th>Status</th><th>Created</th><th>Expires</th><th>Action</th></tr></thead>
+                <table><thead><tr><th>Invitation ID</th>@if ($canManageFamilies)<th>Email</th><th>Role</th>@endif<th>Status</th><th>Created</th><th>Expires</th><th>Action</th></tr></thead>
                     <tbody>
                     @foreach ($invitations as $invitation)
                         @php($pending = $invitation['accepted_at'] === null && \Illuminate\Support\Carbon::parse($invitation['expires_at'])->isFuture())
                         <tr>
                             <td>{{ $invitation['id'] }}</td>
+                            @if ($canManageFamilies)
+                                <td>{{ $invitation['invited_email'] }}</td>
+                                <td>{{ $invitation['role'] }}</td>
+                            @endif
                             <td>{{ $invitation['accepted_at'] ? 'Accepted' : ($pending ? 'Pending' : 'Expired') }}</td>
                             <td>{{ $invitation['created_at'] }}</td>
                             <td>{{ $invitation['expires_at'] }}</td>

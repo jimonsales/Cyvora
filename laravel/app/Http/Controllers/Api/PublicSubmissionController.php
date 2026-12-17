@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\PublicSubmissionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class PublicSubmissionController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
-    public function storeFeedback(Request $request): JsonResponse
+    public function storeFeedback(Request $request, PublicSubmissionService $submissions): JsonResponse
     {
         $input = $request->json()->all();
         $contactForm = array_key_exists('name', $input) || array_key_exists('email', $input);
@@ -52,25 +53,7 @@ class PublicSubmissionController extends Controller
                 'contactEmail' => ['sometimes', 'email', 'max:254'],
             ];
         $validated = Validator::make($input, $rules)->validate();
-        $now = CarbonImmutable::now();
-        $id = (string) Str::uuid();
-        $contactAllowed = $contactForm || ($validated['contactAllowed'] ?? false);
-
-        DB::table('website_feedback_submissions')->insert([
-            'id' => $id,
-            'category' => $contactForm ? null : $validated['category'],
-            'name' => $contactForm ? $validated['name'] : null,
-            'contact_email' => $contactAllowed
-                ? ($contactForm ? $validated['email'] : ($validated['contactEmail'] ?? null))
-                : null,
-            'subject' => $contactForm ? $validated['subject'] : null,
-            'message' => $validated['message'],
-            'contact_allowed' => $contactAllowed,
-            'status' => 'received',
-            'source_ip_hash' => hash('sha256', (string) $request->ip()),
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $id = $submissions->storeFeedback($request, $validated, $contactForm);
 
         return response()->json([
             'id' => $id,
@@ -83,7 +66,7 @@ class PublicSubmissionController extends Controller
         return $this->showStatus('website_feedback_submissions', $request->query('id'));
     }
 
-    public function storeSecurityReport(Request $request): JsonResponse
+    public function storeSecurityReport(Request $request, PublicSubmissionService $submissions): JsonResponse
     {
         $input = $request->json()->all();
         $this->rejectUnexpectedKeys($input, ['summary', 'reporterEmail', 'occurredAt']);
@@ -94,21 +77,7 @@ class PublicSubmissionController extends Controller
             'reporterEmail' => ['sometimes', 'email', 'max:254'],
             'occurredAt' => ['sometimes', 'date'],
         ])->validate();
-        $now = CarbonImmutable::now();
-        $id = (string) Str::uuid();
-
-        DB::table('website_security_reports')->insert([
-            'id' => $id,
-            'summary' => $validated['summary'],
-            'reporter_email' => $validated['reporterEmail'] ?? null,
-            'occurred_at' => isset($validated['occurredAt'])
-                ? CarbonImmutable::parse($validated['occurredAt'])
-                : null,
-            'status' => 'received',
-            'source_ip_hash' => hash('sha256', (string) $request->ip()),
-            'created_at' => $now,
-            'updated_at' => $now,
-        ]);
+        $id = $submissions->storeSecurityReport($request, $validated);
 
         return response()->json([
             'id' => $id,

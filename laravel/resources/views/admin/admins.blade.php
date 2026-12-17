@@ -29,7 +29,7 @@
             <div class="empty-state">No administrator accounts were returned.</div>
         @else
             <div class="table-scroll">
-                <table><thead><tr><th>Email</th><th>Role</th><th>Email status</th><th>Account status</th><th>Created</th></tr></thead>
+                <table><thead><tr><th>Email</th><th>Role</th><th>Email status</th><th>Account status</th><th>Created</th><th>Action</th></tr></thead>
                     <tbody>
                     @foreach ($admins as $account)
                         <tr>
@@ -38,6 +38,20 @@
                             <td>{{ $account['email_confirmed_at'] ? 'Verified' : 'Unverified' }}</td>
                             <td>{{ $account['banned_until'] && \Illuminate\Support\Carbon::parse($account['banned_until'])->isFuture() ? 'Suspended' : 'Active' }}</td>
                             <td>{{ $account['created_at'] }}</td>
+                            <td>
+                                @if ($admin->id !== $account['id'])
+                                    <form method="post" action="{{ route('admin.admins.role.revoke', $account['id']) }}" class="inline-confirm">
+                                        @csrf
+                                        <label class="sr-only" for="email-confirm-{{ $account['id'] }}">Confirm administrator email</label>
+                                        <input id="email-confirm-{{ $account['id'] }}" name="email_confirmation" type="email" placeholder="{{ $account['email'] }}" required>
+                                        <label class="sr-only" for="role-confirm-{{ $account['id'] }}">Type REVOKE ADMIN ROLE</label>
+                                        <input id="role-confirm-{{ $account['id'] }}" name="confirmation" pattern="REVOKE ADMIN ROLE" placeholder="Type REVOKE ADMIN ROLE" required>
+                                        <button class="button button-danger" type="submit">Revoke role</button>
+                                    </form>
+                                @else
+                                    <span class="muted">Current account</span>
+                                @endif
+                            </td>
                         </tr>
                     @endforeach
                     </tbody>

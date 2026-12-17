@@ -145,6 +145,12 @@ final class SupabaseAdminClient
         $this->send('POST', $path, false, ['email' => $email]);
     }
 
+    public function inviteUserByEmail(string $email, string $redirectTo): void
+    {
+        $path = 'auth/v1/invite?'.http_build_query(['redirect_to' => $redirectTo]);
+        $this->send('POST', $path, true, ['email' => $email]);
+    }
+
     public function updatePassword(string $accessToken, string $password): void
     {
         $this->send('PUT', 'auth/v1/user', false, ['password' => $password], [], $accessToken);
@@ -282,6 +288,60 @@ final class SupabaseAdminClient
     }
 
     /**
+     * @param  array<string, string>  $filters
+     * @return array<int, array<string, mixed>>
+     */
+    public function deleteRows(string $table, array $filters): array
+    {
+        $this->assertTableName($table);
+        $path = 'rest/v1/'.$table.'?'.http_build_query(['select' => 'id'] + $filters);
+
+        return array_values(array_filter(
+            $this->json($this->send(
+                'DELETE',
+                $path,
+                true,
+                [],
+                ['Prefer' => 'return=representation'],
+            )),
+            'is_array',
+        ));
+    }
+
+    public function createFamilyInvite(
+        string $familyId,
+        string $email,
+        string $tokenHash,
+        string $invitedBy,
+        string $expiresAt,
+        string $role,
+    ): string {
+        $response = $this->send(
+            'POST',
+            'rest/v1/rpc/create_family_invite',
+            true,
+            [
+                'p_family_id' => $familyId,
+                'p_invited_email' => $email,
+                'p_token_hash' => $tokenHash,
+                'p_invited_by' => $invitedBy,
+                'p_expires_at' => $expiresAt,
+                'p_role' => $role,
+            ],
+        );
+        $invitationId = $response->json();
+
+        if (
+            ! is_string($invitationId)
+            || preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $invitationId) !== 1
+        ) {
+            throw new SupabaseRequestException(502);
+        }
+
+        return $invitationId;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function listAuthUsers(int $page, int $perPage): array
@@ -313,6 +373,46 @@ final class SupabaseAdminClient
                 $values,
             ),
         );
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function authUser(string $userId): array
+    {
+        if (preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i', $userId) !== 1) {
+            throw new InvalidArgumentException('Invalid Supabase user ID.');
+        }
+
+        return $this->json($this->send(
+            'GET',
+            'auth/v1/admin/users/'.rawurlencode($userId),
+            true,
+        ));
+    }
+
+    public function updateAuthUserRole(string $userId, ?string $role): void
+    {
+        if (
+            $role !== null
+            && ! in_array($role, ['super_admin', 'admin', 'moderator', 'support_admin'], true)
+        ) {
+            throw new InvalidArgumentException('Invalid administrator role.');
+        }
+
+        $user = $this->authUser($userId);
+        $metadata = is_array($user['app_metadata'] ?? null)
+            && ! array_is_list($user['app_metadata'])
+            ? $user['app_metadata']
+            : [];
+
+        if ($role === null) {
+            unset($metadata['role']);
+        } else {
+            $metadata['role'] = $role;
+        }
+
+        $this->updateAuthUser($userId, ['app_metadata' => (object) $metadata]);
     }
 
     /**
@@ -489,7 +589,7 @@ final class SupabaseAdminClient
 
         if ($accessToken !== null) {
             $requestHeaders['Authorization'] = 'Bearer '.$accessToken;
-        } elseif ($serviceRole) {
+        } elseif (! str_starts_with($apiKey, 'sb_secret_') && ! str_starts_with($apiKey, 'sb_publishable_')) {
             $requestHeaders['Authorization'] = 'Bearer '.$apiKey;
         }
 

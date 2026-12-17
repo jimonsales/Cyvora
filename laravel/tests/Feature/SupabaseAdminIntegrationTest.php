@@ -56,6 +56,7 @@ class SupabaseAdminIntegrationTest extends TestCase
 
     public function test_auth_admin_operations_use_service_credentials_only_server_side(): void
     {
+        config(['services.supabase.service_role_key' => 'sb_secret_test-key']);
         Http::fake([
             'https://cyvora.test/auth/v1/admin/users/*' => Http::response(['id' => '550e8400-e29b-41d4-a716-446655440000']),
         ]);
@@ -66,8 +67,60 @@ class SupabaseAdminIntegrationTest extends TestCase
         );
 
         Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/auth/v1/admin/users/')
-            && $request->hasHeader('apikey', 'service-role-test-key')
-            && $request->hasHeader('Authorization', 'Bearer service-role-test-key'));
+            && $request->hasHeader('apikey', 'sb_secret_test-key')
+            && ! $request->hasHeader('Authorization'));
+    }
+
+    public function test_role_updates_preserve_other_server_assigned_metadata(): void
+    {
+        $userId = '550e8400-e29b-41d4-a716-446655440003';
+        Http::fake([
+            'https://cyvora.test/auth/v1/admin/users/'.$userId => Http::sequence()
+                ->push(['id' => $userId, 'app_metadata' => ['tenant' => 'keep-me', 'role' => 'admin']])
+                ->push(['id' => $userId, 'app_metadata' => ['tenant' => 'keep-me', 'role' => 'super_admin']]),
+        ]);
+
+        app(SupabaseAdminClient::class)->updateAuthUserRole($userId, 'super_admin');
+
+        Http::assertSent(fn (ClientRequest $request): bool => $request->method() === 'PUT'
+            && parse_url($request->url(), PHP_URL_PATH) === '/auth/v1/admin/users/'.$userId
+            && is_object($request->data()['app_metadata'] ?? null)
+            && ($request->data()['app_metadata']->tenant ?? null) === 'keep-me'
+            && ($request->data()['app_metadata']->role ?? null) === 'super_admin');
+    }
+
+    public function test_legacy_service_role_jwt_is_sent_in_the_authorization_header(): void
+    {
+        $legacyServiceRoleKey = 'eyJheader.eyJpayload.signature';
+        config(['services.supabase.service_role_key' => $legacyServiceRoleKey]);
+        Http::fake([
+            'https://cyvora.test/auth/v1/admin/users/*' => Http::response(['id' => '550e8400-e29b-41d4-a716-446655440001']),
+        ]);
+
+        app(SupabaseAdminClient::class)->updateAuthUser(
+            '550e8400-e29b-41d4-a716-446655440001',
+            ['ban_duration' => '24h'],
+        );
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/auth/v1/admin/users/')
+            && $request->hasHeader('apikey', $legacyServiceRoleKey)
+            && $request->hasHeader('Authorization', 'Bearer '.$legacyServiceRoleKey));
+    }
+
+    public function test_legacy_public_api_key_is_sent_in_the_authorization_header_for_auth_requests(): void
+    {
+        Http::fake([
+            'https://cyvora.test/auth/v1/recover*' => Http::response([], 200),
+        ]);
+
+        app(SupabaseAdminClient::class)->requestPasswordReset(
+            'admin@example.test',
+            'https://admin.cyvora.example/admin/password/reset',
+        );
+
+        Http::assertSent(fn (ClientRequest $request): bool => str_contains($request->url(), '/auth/v1/recover')
+            && $request->hasHeader('apikey', 'anon-test-key')
+            && $request->hasHeader('Authorization', 'Bearer anon-test-key'));
     }
 
     public function test_account_storage_cleanup_lists_nested_objects_in_all_user_buckets(): void
@@ -203,15 +256,42 @@ class SupabaseAdminIntegrationTest extends TestCase
         );
 
         Http::assertSent(function (ClientRequest $sent): bool {
-            $payload = $sent->data();
+            $payload = json_decode($sent->body());
+            $metadata = is_object($payload) ? ($payload->metadata ?? null) : null;
 
             return str_contains($sent->url(), '/rest/v1/admin_audit_logs')
                 && ! str_contains($sent->body(), 'secret-access-value')
                 && ! str_contains($sent->body(), 'secret-service-role-value')
                 && ! str_contains($sent->body(), 'Bearer private-value')
                 && ! str_contains($sent->body(), 'secret-api-value')
-                && ($payload['metadata']['count'] ?? null) === 4
-                && ($payload['metadata']['nested']['safe'] ?? null) === 'visible';
+                && is_object($metadata)
+                && ($metadata->count ?? null) === 4
+                && ($metadata->nested->safe ?? null) === 'visible';
+        });
+    }
+
+    public function test_empty_audit_metadata_is_encoded_as_an_empty_json_object(): void
+    {
+        Http::fake([
+            'https://cyvora.test/rest/v1/admin_audit_logs' => Http::response([], 201),
+        ]);
+
+        app(AdminAuditLogger::class)->record(
+            Request::create('/admin', 'GET'),
+            null,
+            'admin.access.denied',
+            'route',
+            'admin.dashboard',
+            'denied',
+        );
+
+        Http::assertSent(function (ClientRequest $sent): bool {
+            $payload = json_decode($sent->body());
+            $metadata = is_object($payload) ? ($payload->metadata ?? null) : null;
+
+            return str_contains($sent->url(), '/rest/v1/admin_audit_logs')
+                && is_object($metadata)
+                && get_object_vars($metadata) === [];
         });
     }
 }

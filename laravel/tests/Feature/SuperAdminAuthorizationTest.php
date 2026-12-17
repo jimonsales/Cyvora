@@ -40,6 +40,17 @@ class SuperAdminAuthorizationTest extends TestCase
             && ($request->data()['outcome'] ?? null) === 'denied');
     }
 
+    public function test_super_admin_can_load_intelligence_queue(): void
+    {
+        $this->fakeAuth('super_admin');
+        $this->signIn(route('admin.dashboard'));
+
+        $this->get(route('admin.intelligence.index'))
+            ->assertOk()
+            ->assertViewIs('admin.intelligence')
+            ->assertViewHas('submissions', []);
+    }
+
     public function test_support_admin_cannot_access_scan_history(): void
     {
         $this->fakeAuth('support_admin');
@@ -362,6 +373,9 @@ class SuperAdminAuthorizationTest extends TestCase
             }
             if (str_contains($request->url(), '/rest/v1/admin_audit_logs')) {
                 return Http::response([], 201);
+            }
+            if (str_contains($request->url(), '/rest/v1/dataset_versions')) {
+                return Http::response([], 200, ['Content-Range' => '0-0/0']);
             }
 
             return Http::response([], 200);

@@ -35,7 +35,7 @@ final class AdminAuditLogger
             'target_id' => $targetId,
             'outcome' => $outcome,
             'request_id' => $requestId,
-            'metadata' => $this->sanitize($metadata),
+            'metadata' => (object) $this->sanitize($metadata),
         ]);
 
         return $requestId;
