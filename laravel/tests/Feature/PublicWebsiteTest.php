@@ -10,9 +10,15 @@ class PublicWebsiteTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_home_page_uses_the_public_website_and_links_the_public_sections(): void
+    public function test_root_redirects_to_the_admin_sign_in(): void
     {
         $this->get('/')
+            ->assertRedirect('/admin/login');
+    }
+
+    public function test_home_page_uses_the_public_website_and_links_the_public_sections(): void
+    {
+        $this->get('/website')
             ->assertOk()
             ->assertSee('The official Cyvora app website')
             ->assertSee('Quick Scan')
