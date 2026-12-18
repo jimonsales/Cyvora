@@ -6,8 +6,10 @@ use App\Http\Controllers\Admin\ManagementController;
 use App\Http\Controllers\PublicWebsiteController;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/admin/login')->name('admin.entry');
+Route::redirect('/', '/website')->name('admin.entry');
 Route::get('/website', [PublicWebsiteController::class, 'home'])->name('site.home');
+Route::get('/download/cyvora.apk', [PublicWebsiteController::class, 'downloadApk'])
+    ->name('site.download.apk');
 Route::get('/feedback', [PublicWebsiteController::class, 'feedback'])->name('site.feedback');
 Route::post('/feedback', [PublicWebsiteController::class, 'submitFeedback'])
     ->middleware('throttle:website-feedback')

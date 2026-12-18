@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\PublicSubmissionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\View\View;
 
 class PublicWebsiteController extends Controller
@@ -12,6 +13,21 @@ class PublicWebsiteController extends Controller
     public function home(): View
     {
         return view('website.home');
+    }
+
+    public function downloadApk(): BinaryFileResponse
+    {
+        $apk = public_path('downloads/cyvora-1.0.26.apk');
+        abort_unless(is_file($apk), 404, 'Cyvora APK is unavailable.');
+
+        return response()->download(
+            $apk,
+            'Cyvora-1.0.26.apk',
+            [
+                'Content-Type' => 'application/vnd.android.package-archive',
+                'Cache-Control' => 'no-store, public',
+            ],
+        );
     }
 
     public function feedback(): View

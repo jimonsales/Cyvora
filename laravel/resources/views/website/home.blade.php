@@ -15,6 +15,7 @@
                         understand potential risks, and choose a safer next step.
                     </p>
                     <div class="actions">
+                        <a class="button" href="{{ route('site.download.apk') }}">Download Android APK</a>
                         <a class="button" href="#app-features">Explore app features</a>
                         <a class="button button-secondary" href="{{ route('legal.privacy') }}">Privacy Policy</a>
                     </div>

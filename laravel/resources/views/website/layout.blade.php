@@ -199,6 +199,7 @@
         <nav class="site-nav" aria-label="Main navigation">
             <a href="{{ route('site.home') }}#app-features">App features</a>
             <a href="{{ route('site.home') }}#how-it-helps">How it helps</a>
+            <a href="{{ route('site.download.apk') }}">Download APK</a>
             <a href="{{ route('site.feedback') }}">Feedback</a>
             <a href="{{ route('site.security-report') }}">Security</a>
             <a href="{{ route('legal.terms') }}">Terms</a>
