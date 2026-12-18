@@ -7,6 +7,10 @@ otp_length = 6
 subject = "Your Cyvora verification code"
 content_path = "./supabase/templates/signup-confirmation.html"
 
+[auth.email.template.invite]
+subject = "You're invited to Cyvora"
+content_path = "./supabase/templates/invite.html"
+
 [functions.family-invitations]
 verify_jwt = false
 

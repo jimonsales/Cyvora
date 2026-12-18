@@ -7,6 +7,7 @@ import com.cyvora.app.core.database.ScanJobEntity
 import com.cyvora.app.core.database.ScamFindingEntity
 import com.cyvora.app.core.datastore.UserPreferences
 import com.cyvora.app.core.model.AnalysisResult
+import com.cyvora.app.core.model.AiAnalysisDetails
 import com.cyvora.app.core.model.Dashboard
 import com.cyvora.app.core.model.IncidentDto
 import com.cyvora.app.core.model.ScanRecordDto
@@ -79,12 +80,12 @@ class ScannerViewModel @Inject constructor(
                 null
             } else {
                 try {
-                    repository.quickScan(type, input, useAi).also { contentResult ->
+                    repository.quickScan(type, input, true).copy(toolName = "Quick Scan").also { contentResult ->
                         checks += contentResultCheck(contentResult)
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: IllegalStateException) {
+                } catch (failure: IllegalStateException) {
                     checks += SecurityCheck(
                         "content-analysis",
                         "Message and URL analysis",
@@ -92,19 +93,78 @@ class ScannerViewModel @Inject constructor(
                         "The content analysis service could not be reached.",
                         "Try the content check again when the service is available.",
                     )
-                    null
+                    AnalysisResult(
+                        scanId = null,
+                        toolName = "Quick Scan",
+                        classification = "UNKNOWN",
+                        riskLevel = "UNKNOWN",
+                        confidence = null,
+                        summary = "The quick scan could not finish the content analysis.",
+                        indicators = emptyList(),
+                        recommendations = listOf("Try the quick scan again.", "Keep the original message or link available.", "Do not act on the link or request before independent verification."),
+                        createdAt = null,
+                        aiAnalysis = AiAnalysisDetails(
+                            status = "unavailable",
+                            summary = "The quick scan could not reach the analysis service. ${failure.message?.takeIf(String::isNotBlank)?.take(180) ?: ""}".trim(),
+                            recommendedActions = listOf("Try again.", "Verify the request through an official channel."),
+                        ),
+                    )
                 }
+            }
+            val report = buildSecurityScanReport(
+                mode = "Quick scan",
+                checks = checks,
+                completedAt = Instant.now().toString(),
+            )
+            val reportWithAi = if (input.isBlank()) {
+                val aiCheck = try {
+                    SecurityCheck(
+                        id = "ai-explanation",
+                        title = "AI scan explanation",
+                        status = SecurityCheckStatus.INFO,
+                        details = repository.explainSecurityReport(report),
+                    )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    SecurityCheck(
+                        id = "ai-explanation",
+                        title = "AI scan explanation",
+                        status = SecurityCheckStatus.INFO,
+                        details = "AI analysis is temporarily unavailable.",
+                    )
+                }
+                report.copy(checks = report.checks + aiCheck)
+            } else {
+                report
             }
             _state.value = _state.value.copy(
                 result = result,
-                securityReport = buildSecurityScanReport(
-                    mode = "Quick scan",
-                    checks = checks,
-                    completedAt = Instant.now().toString(),
-                ),
+                securityReport = reportWithAi,
                 error = null,
             )
             _state.value.securityReport?.let { repository.saveSecurityScanReport(it) }
+            loadHistory()
+        }
+    }
+
+    fun manualScan(type: String, input: String, useAi: Boolean) {
+        AuthValidation.scanInputError(type, input)?.let {
+            _state.value = _state.value.copy(error = it)
+            return
+        }
+        execute {
+            _state.value = _state.value.copy(
+                result = null,
+                securityReport = null,
+                openedResult = null,
+            )
+            val result = repository.quickScan(type, input, useAi)
+            _state.value = _state.value.copy(
+                result = result,
+                error = null,
+            )
+            loadHistory()
         }
     }
 

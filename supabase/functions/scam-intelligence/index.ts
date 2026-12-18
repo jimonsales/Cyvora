@@ -15,6 +15,7 @@ import {
   analyzeWithProviders,
   chatWithProviders,
   parseDailyRequestLimit,
+  parsePositiveIntegerSetting,
   type AiProviderAttempt,
   type AiProviderAttemptController,
   type AiProviderAuthorizationReason,
@@ -102,12 +103,14 @@ function toJson(value: unknown): Json {
 
 function getPositiveIntegerSetting(
   name: string,
+  defaultValue: number,
   maximum: number,
 ): number | null {
-  const value = Deno.env.get(name)?.trim();
-  if (!value || !/^[1-9]\d*$/.test(value)) return null;
-  const limit = Number(value);
-  return Number.isSafeInteger(limit) && limit <= maximum ? limit : null;
+  return parsePositiveIntegerSetting(
+    Deno.env.get(name),
+    defaultValue,
+    maximum,
+  );
 }
 
 function getDailyRequestLimit(name: string): number | null {
@@ -132,14 +135,17 @@ function createAiProviderAttemptController(
       const userCooldownSeconds = getPositiveIntegerSetting(
         "AI_USER_COOLDOWN_SECONDS",
         10,
+        3600,
       );
       const duplicateWindowSeconds = getPositiveIntegerSetting(
         "AI_DUPLICATE_WINDOW_SECONDS",
         300,
+        86400,
       );
       const maxConcurrentRequests = getPositiveIntegerSetting(
         "AI_MAX_CONCURRENT_PROVIDER_REQUESTS",
         10,
+        100,
       );
       if (
         globalLimit === null || userLimit === null || providerLimit === null ||

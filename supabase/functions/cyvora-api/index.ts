@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import {
+  isValidMultilineText,
   isValidFutureExpiration,
   isValidVersion,
 } from "../_shared/cyvora-validation.ts";
@@ -333,11 +334,11 @@ async function handleRequest(request: Request) {
           safeText(check.title, 200) !== null &&
           typeof check.status === "string" &&
           validStatuses.includes(check.status) &&
-          safeText(check.details, 2000) !== null &&
+          isValidMultilineText(check.details, 2000) &&
           (
             check.recommendation === undefined ||
             check.recommendation === null ||
-            safeText(check.recommendation, 1000) !== null
+            isValidMultilineText(check.recommendation, 1000)
           )
         );
       if (
@@ -719,6 +720,40 @@ async function handleRequest(request: Request) {
       });
     }
 
+    if (action === "set_family_report_sharing") {
+      if (typeof body.enabled !== "boolean") {
+        return jsonResponse(400, { error: "Report-sharing setting is invalid." });
+      }
+      const { data: membership, error: membershipError } = await userClient
+        .from("family_members")
+        .select("family_id,role")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (membershipError || !membership) {
+        return jsonResponse(403, { error: "You do not belong to a family group." });
+      }
+      if (membership.role !== "owner") {
+        return jsonResponse(403, { error: "Only the family owner can change report sharing." });
+      }
+      const serviceRoleKey = getSupabaseServiceKey();
+      if (!serviceRoleKey) {
+        return jsonResponse(503, { error: "Family settings are unavailable." });
+      }
+      const serviceClient = createClient(supabaseUrl, serviceRoleKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+      const { error } = await serviceClient
+        .from("families")
+        .update({ share_reports: body.enabled })
+        .eq("id", membership.family_id)
+        .eq("owner_id", user.id);
+      if (error) {
+        console.error("Cyvora API: family report sharing could not be updated.", error.code);
+        return jsonResponse(500, { error: "Family report sharing could not be updated." });
+      }
+      return jsonResponse(200, { enabled: body.enabled });
+    }
+
     if (action === "create_family") {
       const name = safeText(body.name, 80);
       if (
@@ -744,7 +779,7 @@ async function handleRequest(request: Request) {
       const { data, error } = await userClient.from("families").insert({
         name,
         owner_id: user.id,
-        share_reports: body.shareReports === true,
+        share_reports: body.shareReports !== false,
       }).select("id,name,owner_id,share_reports,created_at").maybeSingle();
       if (error?.code === "42501") {
         console.error(

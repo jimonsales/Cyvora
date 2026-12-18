@@ -10,24 +10,37 @@ final class SupabaseApiKeyResolver
             return self::normalize($legacyKey);
         }
 
+        $keyMap = trim($keyMap);
         $decoded = json_decode($keyMap);
-        if (! is_object($decoded)) {
-            return null;
-        }
+        if (is_object($decoded)) {
+            $keys = get_object_vars($decoded);
+            foreach (['default', 'primary'] as $preferredName) {
+                if (isset($keys[$preferredName]) && is_string($keys[$preferredName])) {
+                    $resolved = self::normalize($keys[$preferredName]);
+                    if ($resolved !== null) {
+                        return $resolved;
+                    }
+                }
+            }
 
-        $keys = get_object_vars($decoded);
-        foreach (['default', 'primary'] as $preferredName) {
-            if (isset($keys[$preferredName]) && is_string($keys[$preferredName])) {
-                return self::normalize($keys[$preferredName]);
+            $values = array_values(array_filter(
+                $keys,
+                static fn (mixed $value): bool => is_string($value) && trim($value) !== '',
+            ));
+
+            if (count($values) === 1) {
+                $resolved = self::normalize($values[0]);
+                if ($resolved !== null) {
+                    return $resolved;
+                }
             }
         }
 
-        $values = array_values(array_filter(
-            $keys,
-            static fn (mixed $value): bool => is_string($value) && trim($value) !== '',
-        ));
+        if (! str_starts_with($keyMap, '{') && ! str_starts_with($keyMap, '[')) {
+            return self::normalize($keyMap);
+        }
 
-        return count($values) === 1 ? self::normalize($values[0]) : null;
+        return self::normalize($legacyKey);
     }
 
     private static function normalize(?string $value): ?string

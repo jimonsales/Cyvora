@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Services\PublicSubmissionService;
+use App\Services\SupabaseAdminClient;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,17 +16,30 @@ use PDOException;
 
 class PublicSubmissionController extends Controller
 {
-    public function health(): JsonResponse
+    public function health(SupabaseAdminClient $supabase): JsonResponse
     {
         try {
             DB::select('select 1');
         } catch (PDOException $exception) {
             report($exception);
 
-            return response()->json(['status' => 'unavailable'], 503);
+            return response()->json([
+                'status' => 'unavailable',
+                'database' => 'unavailable',
+                'supabase' => $supabase->configurationStatus(),
+            ], 503);
         }
 
-        return response()->json(['status' => 'ok']);
+        $supabaseStatus = $supabase->configurationStatus();
+        $supabaseReady = $supabaseStatus['url']
+            && $supabaseStatus['publishable_key']
+            && $supabaseStatus['service_role_key'];
+
+        return response()->json([
+            'status' => $supabaseReady ? 'ok' : 'unavailable',
+            'database' => 'ok',
+            'supabase' => $supabaseStatus,
+        ], $supabaseReady ? 200 : 503);
     }
 
     public function storeFeedback(Request $request, PublicSubmissionService $submissions): JsonResponse

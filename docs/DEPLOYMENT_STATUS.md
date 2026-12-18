@@ -11,10 +11,13 @@
     [47030811212](https://github.com/XueShadow/Cyvora/actions/runs/47030811212);
     all three jobs present at that commit passed. The Deno job was added
     afterward and is pending CI verification.
-- **Android releases:** Not applicable; the Flutter client and Android release
-  workflow were removed from this repository.
+- **Android releases:** Native Android source is present under `android/`, but
+  no production-signed release artifact or release deployment workflow is
+  configured.
 - **Supabase migrations/functions:** no production or staging deployment workflow.
-- **Web hosting:** no hosting provider or deployment workflow is configured.
+- **Web hosting:** a Render Blueprint is defined in `render.yaml`; no Render
+  service, production secrets, database migration, or public deployment has
+  been configured.
 - **Ollama:** intentionally excluded from provider routing.
 
 ## Deployment rules

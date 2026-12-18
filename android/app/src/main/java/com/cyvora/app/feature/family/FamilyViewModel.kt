@@ -59,6 +59,16 @@ class FamilyViewModel @Inject constructor(
         }
     }
 
+    fun setReportSharing(enabled: Boolean) {
+        execute {
+            repository.setFamilyReportSharing(enabled)
+            loadFamily()
+            _state.value = _state.value.copy(
+                notice = if (enabled) "Family report sharing is on." else "Family report sharing is off.",
+            )
+        }
+    }
+
     fun invite(familyId: String, email: String, role: String) {
         if (!email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$"))) {
             _state.value = _state.value.copy(error = "Enter a valid email address.")

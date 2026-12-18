@@ -139,10 +139,6 @@ fun LoginScreen(
         ) {
             Checkbox(checked = rememberSession, onCheckedChange = { rememberSession = it })
             Text("Remember this device", style = MaterialTheme.typography.bodyMedium)
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            androidx.compose.material3.TextButton(onClick = onForgotPassword) {
-                Text("Forgot password?")
-            }
         }
         AuthMessage(state.error, state.notice)
         PrimaryAction(
@@ -152,6 +148,14 @@ fun LoginScreen(
             onClick = { onLogin(email, password, rememberSession) },
         )
         SecondaryAction("Create an account", onSignUp)
+        androidx.compose.foundation.layout.Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            androidx.compose.material3.TextButton(onClick = onForgotPassword) {
+                Text("Forgot password?")
+            }
+        }
     }
 }
 

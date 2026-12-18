@@ -26,6 +26,7 @@ import {
   getConfiguredProviders,
   getAiProviderRegistry,
   parseDailyRequestLimit,
+  parsePositiveIntegerSetting,
   parseProviderOrder,
 } from "../functions/_shared/ai-provider-analysis.ts";
 import { createRequestFingerprint } from "../functions/_shared/request-fingerprint.ts";
@@ -670,6 +671,16 @@ test("daily request limits require an explicit bounded positive integer", () => 
   assert.equal(parseDailyRequestLimit("100001"), null);
 });
 
+test("optional AI guardrail settings use defaults and reject invalid overrides", () => {
+  assert.equal(parsePositiveIntegerSetting(undefined, 10, 3600), 10);
+  assert.equal(parsePositiveIntegerSetting(" ", 300, 86400), 300);
+  assert.equal(parsePositiveIntegerSetting("5", 10, 100), 5);
+  assert.equal(parsePositiveIntegerSetting("0", 10, 100), null);
+  assert.equal(parsePositiveIntegerSetting("-1", 10, 100), null);
+  assert.equal(parsePositiveIntegerSetting("101", 10, 100), null);
+  assert.equal(parsePositiveIntegerSetting("1.5", 10, 100), null);
+});
+
 test("assistant chat is also gated by provider request budgets", async () => {
   let fetchCalls = 0;
   const result = await chatWithProviders([{
@@ -742,7 +753,7 @@ test("assistant chat stops before fallback for cooldown, duplicates, and concurr
   }
 });
 
-test("AI provider circuit denial does not consume fallback quota", async () => {
+test("AI provider circuit denial falls through to the next provider", async () => {
   const attempted = [];
   const completed = [];
   const result = await analyzeWithProviders({
@@ -779,17 +790,26 @@ test("AI provider circuit denial does not consume fallback quota", async () => {
         ? { allowed: false, reason: "circuit_open" }
         : { allowed: true, reservationId: "reservation-groq" };
     },
-    async complete(attempt) {
-      completed.push(attempt);
+    async complete(attempt, reservationId) {
+      completed.push({ provider: attempt.provider, reservationId });
     },
   });
 
-  assert.equal(result.status, "unavailable");
-  assert.equal(result.provider, null);
-  assert.equal(attempted.length, 0);
-  assert.deepEqual(completed, []);
-  assert.deepEqual(result.providers_tried, []);
-  assert.equal(result.provider_attempts[0].status, "circuit_open");
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "groq");
+  assert.deepEqual(attempted, ["https://api.groq.com/openai/v1/chat/completions"]);
+  assert.deepEqual(completed.map(({ provider, reservationId }) => ({
+    provider,
+    reservationId,
+  })), [{ provider: "groq", reservationId: "reservation-groq" }]);
+  assert.deepEqual(result.providers_tried, ["groq"]);
+  assert.deepEqual(result.provider_attempts.map(({ provider, status }) => ({
+    provider,
+    status,
+  })), [
+    { provider: "gemini", status: "circuit_open" },
+    { provider: "groq", status: "available" },
+  ]);
 });
 
 test("fallback requests complete the reservation issued for that provider", async () => {
@@ -884,7 +904,6 @@ test("provider timeouts record the reserved attempt before returning", async () 
 
 test("daily quota denial does not consume fallback provider quota", async () => {
   for (const reason of [
-    "provider_budget_exhausted",
     "user_budget_exhausted",
     "global_budget_exhausted",
   ]) {
@@ -927,7 +946,9 @@ test("daily quota denial does not consume fallback provider quota", async () => 
   }
 });
 
-test("provider rate limits stop fallback instead of spending another quota", async () => {
+test("provider budget exhaustion falls through without calling the exhausted provider", async () => {
+  const authorized = [];
+  const completed = [];
   let fetchCalls = 0;
   const result = await analyzeWithProviders({
     contentType: "message",
@@ -946,14 +967,125 @@ test("provider rate limits stop fallback instead of spending another quota", asy
     },
   }, async () => {
     fetchCalls++;
-    return new Response("rate limited", { status: 429 });
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            signals: [],
+            summary: "The supplied evidence does not establish a threat.",
+            recommended_actions: [],
+          }),
+        },
+      }],
+    }), { status: 200 });
+  }, {
+    async authorize(provider) {
+      authorized.push(provider);
+      return provider === "gemini"
+        ? { allowed: false, reason: "provider_budget_exhausted" }
+        : { allowed: true, reservationId: "reservation-groq" };
+    },
+    async complete(attempt, reservationId) {
+      completed.push({ provider: attempt.provider, reservationId });
+    },
   });
 
-  assert.equal(result.status, "rate_limited");
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "groq");
+  assert.deepEqual(authorized, ["gemini", "groq"]);
   assert.equal(fetchCalls, 1);
-  assert.deepEqual(result.providers_tried, ["gemini"]);
-  assert.deepEqual(result.provider_attempts.map((attempt) => attempt.provider), [
-    "gemini",
+  assert.deepEqual(completed, [{
+    provider: "groq",
+    reservationId: "reservation-groq",
+  }]);
+  assert.deepEqual(result.provider_attempts.map(({ provider, status }) => ({
+    provider,
+    status,
+  })), [
+    { provider: "gemini", status: "provider_budget_exhausted" },
+    { provider: "groq", status: "available" },
+  ]);
+});
+
+test("provider rate limits fall back to the next configured provider", async () => {
+  let fetchCalls = 0;
+  const result = await analyzeWithProviders({
+    contentType: "message",
+    content: "Synthetic text.",
+    ruleFindings: [],
+    threatFindings: [],
+  }, {
+    get(name) {
+      return ({
+        AI_PROVIDER_ORDER: "gemini,groq",
+        GEMINI_API_KEY: "gemini-key",
+        GEMINI_MODEL: "gemini-model",
+        GROQ_API_KEY: "groq-key",
+        GROQ_MODEL: "groq-model",
+      })[name];
+    },
+  }, async () => {
+    fetchCalls++;
+    if (fetchCalls === 1) return new Response("rate limited", { status: 429 });
+    return new Response(JSON.stringify({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            signals: [],
+            summary: "The supplied evidence does not establish a threat.",
+            recommended_actions: [],
+          }),
+        },
+      }],
+    }), { status: 200 });
+  });
+
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "groq");
+  assert.equal(fetchCalls, 2);
+  assert.deepEqual(result.providers_tried, ["gemini", "groq"]);
+  assert.deepEqual(result.provider_attempts.map(({ provider, status }) => ({
+    provider,
+    status,
+  })), [
+    { provider: "gemini", status: "rate_limited" },
+    { provider: "groq", status: "available" },
+  ]);
+});
+
+test("assistant chat falls back after a provider rate limit", async () => {
+  let fetchCalls = 0;
+  const result = await chatWithProviders([{
+    role: "user",
+    content: "How do I verify this message?",
+  }], {
+    get(name) {
+      return ({
+        AI_PROVIDER_ORDER: "gemini,groq",
+        GEMINI_API_KEY: "gemini-key",
+        GEMINI_MODEL: "gemini-model",
+        GROQ_API_KEY: "groq-key",
+        GROQ_MODEL: "groq-model",
+      })[name];
+    },
+  }, async () => {
+    fetchCalls++;
+    if (fetchCalls === 1) return new Response("rate limited", { status: 429 });
+    return new Response(JSON.stringify({
+      choices: [{ message: { content: "Verify through the official app." } }],
+    }), { status: 200 });
+  });
+
+  assert.equal(result.status, "available");
+  assert.equal(result.provider, "groq");
+  assert.equal(result.reply, "Verify through the official app.");
+  assert.deepEqual(result.providers_tried, ["gemini", "groq"]);
+  assert.deepEqual(result.provider_attempts.map(({ provider, status }) => ({
+    provider,
+    status,
+  })), [
+    { provider: "gemini", status: "rate_limited" },
+    { provider: "groq", status: "available" },
   ]);
 });
 
@@ -1030,10 +1162,12 @@ test("AI outcome accounting failure stops provider fallback", async () => {
   assert.deepEqual(result.providers_tried, ["gemini"]);
 });
 
-test("provider order is validated, deduplicated, and capped at primary plus fallback", () => {
+test("provider order is validated, deduplicated, and capped at five providers", () => {
   assert.deepEqual(
-    parseProviderOrder("gemini, groq, INVALID, gemini,openrouter"),
-    ["gemini", "groq"],
+    parseProviderOrder(
+      "gemini, groq, INVALID, gemini,openrouter,mistral,sambanova,cohere",
+    ),
+    ["gemini", "groq", "openrouter", "mistral", "sambanova"],
   );
   assert.deepEqual(parseProviderOrder(""), []);
 });
@@ -1347,7 +1481,7 @@ test("AI provider extracts validated JSON from a text response block", async () 
 test("providers without keys are skipped and provider order can be configured", () => {
   assert.deepEqual(
     parseProviderOrder("gemini, groq, INVALID, gemini,openrouter"),
-    ["gemini", "groq"],
+    ["gemini", "groq", "openrouter"],
   );
   const providers = getConfiguredProviders({
     get(name) {
@@ -1361,7 +1495,10 @@ test("providers without keys are skipped and provider order can be configured", 
       })[name];
     },
   });
-  assert.deepEqual(providers.map((provider) => provider.id), ["gemini", "groq"]);
+  assert.deepEqual(
+    providers.map((provider) => provider.id),
+    ["gemini", "groq"],
+  );
   assert.equal(
     providers[0].endpoint,
     "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
@@ -1397,7 +1534,7 @@ test("provider keys alone do not activate AI or incur provider calls", async () 
   assert.equal(fetchCalls, 0);
 });
 
-test("provider selection requires an explicit model and uses at most two entries", () => {
+test("provider selection requires an explicit model and supports up to five entries", () => {
   const incomplete = getConfiguredProviders({
     get(name) {
       return ({
@@ -1411,7 +1548,7 @@ test("provider selection requires an explicit model and uses at most two entries
   assert.deepEqual(incomplete.map((provider) => provider.id), ["groq"]);
   assert.deepEqual(
     parseProviderOrder("gemini,groq,openrouter,mistral"),
-    ["gemini", "groq"],
+    ["gemini", "groq", "openrouter", "mistral"],
   );
 });
 
@@ -1479,8 +1616,25 @@ test("the server environment template lists supported providers with blank secre
     "AI_ZAI_DAILY_REQUEST_LIMIT",
     "AI_HUGGINGFACE_DAILY_REQUEST_LIMIT",
   ]) {
-    assert.match(template, new RegExp(`^${name}=$`, "m"));
+    if (name === "AI_PROVIDER_ORDER") {
+      assert.match(template, /^AI_PROVIDER_ORDER=gemini,groq,openrouter$/m);
+    } else if (name === "AI_FALLBACK_ENABLED") {
+      assert.match(template, /^AI_FALLBACK_ENABLED=true$/m);
+    } else if ([
+      "AI_GLOBAL_DAILY_REQUEST_LIMIT",
+      "AI_USER_DAILY_REQUEST_LIMIT",
+      "AI_GEMINI_DAILY_REQUEST_LIMIT",
+      "AI_GROQ_DAILY_REQUEST_LIMIT",
+      "AI_OPENROUTER_DAILY_REQUEST_LIMIT",
+    ].includes(name)) {
+      assert.match(template, new RegExp(`^${name}=100000$`, "m"));
+    } else {
+      assert.match(template, new RegExp(`^${name}=$`, "m"));
+    }
   }
+  assert.match(template, /^GEMINI_MODEL=gemini-3\.5-flash-lite$/m);
+  assert.match(template, /^GROQ_MODEL=openai\/gpt-oss-20b$/m);
+  assert.match(template, /^OPENROUTER_MODEL=openai\/gpt-oss-20b$/m);
   assert.match(template, /^MISTRAL_MODEL=$/m);
   assert.match(template, /^ZAI_MODEL=$/m);
   assert.doesNotMatch(template, /^OLLAMA_/m);

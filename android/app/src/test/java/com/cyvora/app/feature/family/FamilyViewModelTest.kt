@@ -35,7 +35,7 @@ class FamilyViewModelTest {
                     id = "family-1",
                     name = "Test family",
                     ownerId = "owner-1",
-                    shareReports = false,
+                    shareReports = true,
                     createdAt = "2026-12-13T00:00:00Z",
                 ),
                 members = emptyList(),

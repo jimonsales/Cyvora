@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Search
@@ -24,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -173,6 +175,17 @@ fun DashboardScreen(
                 it.severity.equals("high", ignoreCase = true) ||
                     it.severity.equals("critical", ignoreCase = true)
             }
+            val liveProtection = state.liveProtection
+            val enabledProtectionCount = listOf(
+                liveProtection.notificationAccessEnabled,
+                liveProtection.callScreeningSupported && liveProtection.callScreeningEnabled,
+                liveProtection.contactsPermissionGranted,
+            ).count { it }
+            val protectionStatus = when {
+                enabledProtectionCount == 3 -> "Protected"
+                enabledProtectionCount > 0 -> "Partially protected"
+                else -> "Protection setup needed"
+            }
 
             state.controlPlane?.contentEntries?.forEach { entry ->
                 val blocks = (entry.content as? JsonObject)?.get("blocks") as? JsonArray
@@ -230,21 +243,12 @@ fun DashboardScreen(
                                     letterSpacing = 1.sp,
                                 )
                                 Text(
-                                    when {
-                                        securityScore == null -> "Ready for your first scan"
-                                        securityScore >= 75 -> "No high-risk signals"
-                                        securityScore >= 45 -> "Review recommended"
-                                        else -> "Review scan results"
-                                    },
+                                    protectionStatus,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                                 Text(
-                                    if (securityScore == null) {
-                                        "Analyze a message or website to establish your first security score."
-                                    } else {
-                                        "Score is based on your latest ${minOf(5, dashboard.scans.size)} message and URL scans."
-                                    },
+                                    "$enabledProtectionCount of 3 live device protections enabled",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                                 )
@@ -256,7 +260,7 @@ fun DashboardScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             MetricTile(
-                                value = dashboard.scans.size.toString(),
+                                value = state.recentAnalysisCount.toString(),
                                 label = "Recent analyses",
                                 modifier = Modifier.weight(1f),
                             )
@@ -271,13 +275,30 @@ fun DashboardScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LiveProtectionChip(
+                                label = "Notifications",
+                                enabled = liveProtection.notificationAccessEnabled,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LiveProtectionChip(
+                                label = "Calls",
+                                enabled = liveProtection.callScreeningSupported && liveProtection.callScreeningEnabled,
+                                modifier = Modifier.weight(1f),
+                            )
+                            LiveProtectionChip(
+                                label = "Contacts",
+                                enabled = liveProtection.contactsPermissionGranted,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         Text(
-                            "Last analysis · ${dashboard.scans.firstOrNull()?.createdAt ?: "Not yet run"}",
+                            "Live · Last analysis · ${dashboard.scans.firstOrNull()?.createdAt ?: "Not yet run"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.84f),
                         )
                         Text(
-                            "Cyvora checks messages and links; it does not scan device files or system settings.",
+                            "Live snapshot · refreshes from notification access, caller screening, contacts, alerts, and recent analyses.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.76f),
                         )
@@ -509,6 +530,43 @@ private fun MetricTile(value: String, label: String, modifier: Modifier = Modifi
         ) {
             Text(value, style = MaterialTheme.typography.headlineSmall)
             Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun LiveProtectionChip(
+    label: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = if (enabled)
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+        else MaterialTheme.colorScheme.surface.copy(alpha = 0.64f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(
+                        if (enabled) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline,
+                        CircleShape,
+                    ),
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+            )
         }
     }
 }

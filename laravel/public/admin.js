@@ -15,6 +15,12 @@ document.addEventListener('DOMContentLoaded', () => {
         toggle.setAttribute('aria-expanded', String(isOpen));
     });
 
+    const backdrop = document.querySelector('[data-nav-backdrop]');
+    backdrop?.addEventListener('click', () => {
+        document.body.classList.remove('nav-open');
+        toggle.setAttribute('aria-expanded', 'false');
+    });
+
     sidebar.addEventListener('click', (event) => {
         if (event.target instanceof HTMLAnchorElement && window.matchMedia('(max-width: 760px)').matches) {
             document.body.classList.remove('nav-open');

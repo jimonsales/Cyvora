@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { isValidMultilineText } from "../functions/_shared/cyvora-validation.ts";
 
 const functionSource = readFileSync(
   new URL("../functions/cyvora-api/index.ts", import.meta.url),
@@ -28,6 +29,10 @@ const asyncScanMigrationSource = readFileSync(
 );
 const securityScanReportsMigrationSource = readFileSync(
   new URL("../migrations/202612140001_security_scan_reports.sql", import.meta.url),
+  "utf8",
+);
+const familyOwnerReadMigrationSource = readFileSync(
+  new URL("../migrations/202612160001_families_owner_select.sql", import.meta.url),
   "utf8",
 );
 const dashboardAction = functionSource
@@ -92,6 +97,13 @@ test("family creation explains row-level security denials without exposing datab
   assert.match(createFamilyAction, /family creation returned no row/);
 });
 
+test("family owners can read their own row during insert returning", () => {
+  assert.match(
+    familyOwnerReadMigrationSource,
+    /create policy families_select_member[\s\S]*?for select to authenticated[\s\S]*?owner_id = \(select auth\.uid\(\)\)[\s\S]*?private\.is_family_member\(id\)/,
+  );
+});
+
 test("cyvora-api exposes authenticated async scan enqueue, status, and cancel actions", () => {
   assert.match(functionSource, /action === "create_scan"/);
   assert.match(functionSource, /action === "get_scan_job"/);
@@ -122,6 +134,21 @@ test("security scan reports are saved and listed through account-scoped RLS", ()
   assert.match(securityScanReportsMigrationSource, /security_scan_reports_insert_self/);
   assert.match(securityScanReportsMigrationSource, /grant select, insert on public\.security_scan_reports to authenticated/);
   assert.match(securityScanReportsMigrationSource, /ssr\.completed_at[\s\S]*?scan_history_retention_days/);
+});
+
+test("security scan report text allows safe multiline AI explanations", () => {
+  assert.equal(
+    isValidMultilineText("First sentence.\nSecond sentence.", 2000),
+    true,
+  );
+  assert.equal(
+    isValidMultilineText("First sentence.\r\nSecond sentence.", 2000),
+    true,
+  );
+  assert.equal(isValidMultilineText("Contains\u0000control", 2000), false);
+  assert.equal(isValidMultilineText("Too long", 4), false);
+  assert.match(functionSource, /isValidMultilineText\(check\.details, 2000\)/);
+  assert.match(functionSource, /isValidMultilineText\(check\.recommendation, 1000\)/);
 });
 
 test("cyvora-api backend RLS migration covers incident and privacy rows", () => {

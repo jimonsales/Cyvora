@@ -34,6 +34,7 @@ Thumbs.db
 # Node / web
 node_modules/
 .npm/
+admin/storage/
 
 # Supabase CLI local state
 supabase/.temp/

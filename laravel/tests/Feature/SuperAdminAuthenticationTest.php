@@ -52,6 +52,21 @@ class SuperAdminAuthenticationTest extends TestCase
             ->assertSee('Admin sign-in is unavailable.');
     }
 
+    public function test_sign_in_treats_supabase_422_as_invalid_credentials(): void
+    {
+        Http::fake([
+            '*/auth/v1/token*' => Http::response(['code' => 422, 'message' => 'Email or password rejected'], 422),
+            '*' => Http::response([], 200),
+        ]);
+
+        $this->post('/admin/login', [
+            'email' => 'admin@example.test',
+            'password' => 'not-the-right-password',
+        ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('email');
+    }
+
     public function test_logout_revokes_the_supabase_session_and_clears_the_panel_session(): void
     {
         $this->fakeAdminSessionAuth();

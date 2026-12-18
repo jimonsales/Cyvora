@@ -6,8 +6,11 @@ import {
   requiresMfaChallenge,
 } from '../functions/_shared/mfa-auth.ts';
 
-function tokenWithAal(aal) {
-  const payload = Buffer.from(JSON.stringify({ aal })).toString('base64url');
+function tokenWithAal(aal, role) {
+  const payload = Buffer.from(JSON.stringify({
+    aal,
+    ...(role ? { app_metadata: { role } } : {}),
+  })).toString('base64url');
   return `header.${payload}.signature`;
 }
 
@@ -37,6 +40,15 @@ test('client-controlled user metadata does not grant privileged status', () => {
   const user = { user_metadata: { role: 'super_admin' }, factors: [] };
 
   assert.equal(mfaBlockReason(user, tokenWithAal('aal1')), null);
+});
+
+test('JWT app metadata enforces MFA when refreshed user metadata omits the role', () => {
+  const user = { app_metadata: {}, factors: [] };
+
+  assert.equal(
+    mfaBlockReason(user, tokenWithAal('aal1', 'admin')),
+    'enrollment_required',
+  );
 });
 
 test('privileged accounts with a verified factor require AAL2', () => {

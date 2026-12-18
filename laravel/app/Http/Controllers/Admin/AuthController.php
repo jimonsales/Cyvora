@@ -45,7 +45,7 @@ class AuthController extends Controller
         } catch (AdminAccessDeniedException|SupabaseRequestException $exception) {
             if (
                 $exception instanceof SupabaseRequestException
-                && ! in_array($exception->status, [400, 401, 403], true)
+                && ! in_array($exception->status, [400, 401, 403, 422], true)
             ) {
                 throw $exception;
             }

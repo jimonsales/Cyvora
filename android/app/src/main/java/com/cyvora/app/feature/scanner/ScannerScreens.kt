@@ -11,14 +11,18 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.AlertDialog
@@ -26,8 +30,12 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
@@ -44,6 +52,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -232,7 +243,7 @@ fun ScannerScreen(
                 },
             )
         }
-        if (!showQuickResultsOnly && !scanOutputOnly) {
+        if (!scanOutputOnly) {
         if (fullScan && state.installedAppReviewAllowed) {
             item {
                 Card(
@@ -488,9 +499,11 @@ fun ScannerScreen(
             }
         }
         state.securityReport?.let { report ->
-            item { SecurityAssessmentCard(report) }
+            if (state.result == null) {
+                item { SecurityAssessmentCard(report) }
+            }
         }
-        if (scanOutputOnly && !state.loading) {
+        if (scanOutputOnly && !state.loading && state.result == null) {
             item {
                 OutlinedButton(
                     onClick = viewModel::clearResult,
@@ -500,7 +513,6 @@ fun ScannerScreen(
                 }
             }
         }
-        if (!showQuickResultsOnly && !scanOutputOnly) {
         state.result?.let { result ->
             item {
                 AnalysisCard(result)
@@ -553,9 +565,7 @@ fun ScannerScreen(
                                 }
                             }
                         }
-                        }
                     }
-
                 }
             }
         }
@@ -570,7 +580,7 @@ fun ScannerScreen(
             onDismissRequest = {
                 viewModel.continueFullScanWithoutAppReview(scanType, input)
             },
-            title = { Text("Set up Full Scan access") },
+            title = { Text("Review protection permissions") },
             text = {
                 val permissionRows = buildList {
                     add("• Installed-app permission signals (in-app opt-in)")
@@ -613,10 +623,30 @@ fun ScannerScreen(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Allow all to start setup for the access Full Scan can use:",
-                    )
-                    Text(permissionRows.joinToString("\n"))
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            "Choose what Cyvora is allowed to check. Android will ask for each permission separately.",
+                            modifier = Modifier.padding(12.dp),
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        permissionRows.forEach { permission ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(
+                                    Icons.Filled.Security,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(permission.removePrefix("• "), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
                     Text(
                         "Android will still show separate system approvals and may open Settings; " +
                             "you can deny any of them. App names and package IDs are not saved " +
@@ -629,7 +659,7 @@ fun ScannerScreen(
                 TextButton(
                     onClick = beginPermissionSetup,
                 ) {
-                    Text("Allow all and continue")
+                    Text("Review permissions")
                 }
             },
             dismissButton = {
@@ -653,15 +683,20 @@ fun ScanHistoryScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var selectedType by rememberSaveable { mutableStateOf("All") }
+    var selectedStatus by rememberSaveable { mutableStateOf("All") }
+    var typeMenuExpanded by rememberSaveable { mutableStateOf(false) }
+    var statusMenuExpanded by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { viewModel.loadHistory() }
     val filteredHistory = state.history.filter { scan ->
         (selectedType == "All" || scan.scanType.equals(selectedType, ignoreCase = true)) &&
+            (selectedStatus == "All" || scan.riskLevel.equals(selectedStatus, ignoreCase = true)) &&
             listOf(scan.scanType, scan.riskLevel, scan.createdAt)
                 .plus(scan.indicators)
                 .any { it.contains(query, ignoreCase = true) }
     }
     val filteredSecurityHistory = state.securityHistory.filter { record ->
         (selectedType == "All" || record.mode.equals(selectedType, ignoreCase = true)) &&
+            (selectedStatus == "All" || record.riskLevel.equals(selectedStatus, ignoreCase = true)) &&
             listOf(record.mode, record.riskLevel, record.completedAt)
                 .plus(record.checks.flatMap { check ->
                     listOf(check.title, check.status.name, check.details, check.recommendation.orEmpty())
@@ -687,13 +722,70 @@ fun ScanHistoryScreen(
             )
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("All", "Quick scan", "Full scan", "Message", "URL").forEach { type ->
-                    FilterChip(
-                        selected = selectedType == type,
-                        onClick = { selectedType = type },
-                        label = { Text(type) },
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        "Filter activity",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = { typeMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Type: $selectedType")
+                            }
+                            DropdownMenu(
+                                expanded = typeMenuExpanded,
+                                onDismissRequest = { typeMenuExpanded = false },
+                            ) {
+                                listOf("All", "Quick scan", "Full scan", "Message", "URL", "Photo").forEach { type ->
+                                    DropdownMenuItem(
+                                        text = { Text(type) },
+                                        onClick = {
+                                            selectedType = type
+                                            typeMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        androidx.compose.foundation.layout.Box(modifier = Modifier.weight(1f)) {
+                            OutlinedButton(
+                                onClick = { statusMenuExpanded = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Status: $selectedStatus")
+                            }
+                            DropdownMenu(
+                                expanded = statusMenuExpanded,
+                                onDismissRequest = { statusMenuExpanded = false },
+                            ) {
+                                listOf("All", "SAFE", "LOW", "REVIEW", "HIGH", "UNKNOWN", "MALICIOUS").forEach { status ->
+                                    DropdownMenuItem(
+                                        text = { Text(status) },
+                                        onClick = {
+                                            selectedStatus = status
+                                            statusMenuExpanded = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -788,45 +880,139 @@ fun ScanResultScreen(
 
 @Composable
 internal fun AnalysisCard(result: AnalysisResult) {
+    val ai = result.aiAnalysis
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                "${result.classification} · ${result.riskLevel}",
+                result.toolName,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
-            if (result.confidence != null) {
-                Text("Confidence: ${result.confidence}%")
-            }
-            Text(result.summary, style = MaterialTheme.typography.bodyLarge)
-            if (result.indicators.isNotEmpty()) {
-                Text("Indicators", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                result.indicators.forEach { Text("• $it") }
-            }
-            if (result.recommendations.isNotEmpty()) {
-                Text("Recommended actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                result.recommendations.forEach { Text("• $it") }
-            }
-            if (result.analysisModules.isNotEmpty()) {
-                Text("Analysis modules", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                result.analysisModules.forEach { module ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            "${module.module.replace('_', ' ')} · ${module.status}",
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        module.evidence.take(2).forEach { evidence -> Text("• $evidence") }
-                        module.errorReason?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                    }
+            if (ai?.status == "available") {
+                ai.summary?.takeIf(String::isNotBlank)?.let {
+                    EmphasizedAiText(
+                        cleanAiDisplayText(it),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                if (ai.recommendedActions.isNotEmpty()) {
+                    AnalysisListSection(
+                        "What to do next",
+                        ai.recommendedActions,
+                        MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                val fallbackText = ai?.summary?.takeIf(String::isNotBlank)
+                    ?: result.summary.takeIf(String::isNotBlank)
+                    ?: "The AI service is temporarily unavailable. The quick scan has finished, but a readable AI explanation could not be generated."
+                EmphasizedAiText(
+                    cleanAiDisplayText(fallbackText),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                val actions = ai?.recommendedActions?.takeIf(List<String>::isNotEmpty)
+                    ?: result.recommendations
+                if (actions.isNotEmpty()) {
+                    AnalysisListSection(
+                        "What to do next",
+                        actions,
+                        MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
-            result.createdAt?.let { Text("Analyzed: $it", style = MaterialTheme.typography.bodySmall) }
-            result.scanId?.let { Text("Scan reference: $it", style = MaterialTheme.typography.bodySmall) }
         }
+    }
+}
+
+@Composable
+private fun AnalysisListSection(
+    title: String,
+    items: List<String>,
+    accent: androidx.compose.ui.graphics.Color,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        items.forEach { item ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Box(
+                    Modifier.padding(top = 6.dp)
+                        .size(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accent),
+                )
+                Text(
+                    cleanAiDisplayText(item),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+internal fun cleanAiDisplayText(value: String): String = value
+    .replace(Regex("""\[([^\]]+)]\([^)]+\)"""), "$1")
+    .replace(Regex("""\*\*(.+?)\*\*"""), "$1")
+    .replace(Regex("""(?<!\*)\*([^*]+)\*"""), "$1")
+    .replace(Regex("""`([^`]+)`"""), "$1")
+    .lines()
+    .map { line ->
+        line.trim()
+            .replace(Regex("""^#{1,6}\s*"""), "")
+            .replace(Regex("""^(?:[-*•]|\d+[.)])\s+"""), "")
+    }
+    .filter(String::isNotBlank)
+    .joinToString("\n")
+
+@Composable
+internal fun EmphasizedAiText(
+    value: String,
+    style: androidx.compose.ui.text.TextStyle,
+) {
+    val emphasized = buildAnnotatedString {
+        val boldPattern = Regex(
+            """\*\*([^*]+)\*\*|\b(scam|scams|suspicious|urgent|verify|verification|password|one-time code|payment|money|official|phishing|malicious|risk|danger|never share|do not)\b""",
+            RegexOption.IGNORE_CASE,
+        )
+        var cursor = 0
+        boldPattern.findAll(value).forEach { match ->
+            append(value.substring(cursor, match.range.first))
+            withStyle(
+                SpanStyle(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                append(match.value.replace(Regex("""^\*\*|\*\*$"""), ""))
+            }
+            cursor = match.range.last + 1
+        }
+        append(value.substring(cursor))
+    }
+    androidx.compose.material3.Text(emphasized, style = style)
+}
+
+@Composable
+private fun AnalysisNotice(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+    ) {
+        Text(
+            message,
+            modifier = Modifier.padding(14.dp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -843,54 +1029,76 @@ private fun BackgroundMonitoringCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Background scam monitoring", fontWeight = FontWeight.SemiBold)
-            Text(
-                if (notificationAccessEnabled) {
-                    "New app notifications are checked locally. Only flagged summaries stay on-device for up to 30 days; message content is not saved or uploaded."
-                } else {
-                    "Enable notification access to check new message and link notifications from apps. Past message history is not read."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            if (!notificationAccessEnabled) {
-                OutlinedButton(
-                    onClick = onEnableNotifications,
-                    modifier = Modifier.fillMaxWidth(),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Background protection",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Choose which device permissions Cyvora may use",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (notificationAccessEnabled && callScreeningEnabled && contactsPermissionGranted)
+                        MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.secondaryContainer,
                 ) {
-                    Text("Enable notification scanning")
+                    Text(
+                        if (notificationAccessEnabled && callScreeningEnabled && contactsPermissionGranted)
+                            "Protected"
+                        else "Review",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
-            when {
-                !callScreeningSupported -> Text(
-                    "Cellular caller screening is unavailable on this Android version.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                PermissionStatusRow(
+                    title = "Notification scanning",
+                    detail = "Check new notifications locally for scam signals.",
+                    enabled = notificationAccessEnabled,
+                    actionLabel = "Enable",
+                    onAction = onEnableNotifications,
                 )
-                !callScreeningEnabled -> OutlinedButton(
-                    onClick = onEnableCallerScreening,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Enable cellular caller screening")
+                if (callScreeningSupported) {
+                    PermissionStatusRow(
+                        title = "Caller screening",
+                        detail = "Screen incoming cellular calls as the system default.",
+                        enabled = callScreeningEnabled,
+                        actionLabel = "Enable",
+                        onAction = onEnableCallerScreening,
+                    )
                 }
-                !contactsPermissionGranted -> OutlinedButton(
-                    onClick = onEnableContacts,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Allow local contact matching")
-                }
-                else -> Text(
-                    "Incoming cellular numbers are matched locally. Calls are never automatically blocked.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                PermissionStatusRow(
+                    title = "Contact matching",
+                    detail = "Match caller numbers against your local contacts.",
+                    enabled = contactsPermissionGranted,
+                    actionLabel = "Allow",
+                    onAction = onEnableContacts,
                 )
             }
+
             Text(
                 "Cyvora cannot inspect private inboxes, browser history, call audio, VoIP calls, other apps' code, or ads displayed inside them.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -901,75 +1109,81 @@ private fun BackgroundMonitoringCard(
 }
 
 @Composable
-internal fun SecurityAssessmentCard(report: SecurityScanReport) {
-    val pending = report.checks.any { it.status == SecurityCheckStatus.PENDING }
-    val highFindings = report.checks.filter { it.status == SecurityCheckStatus.HIGH }
-    val riskColor = when (report.riskLevel) {
-        "HIGH" -> MaterialTheme.colorScheme.error
-        "REVIEW" -> MaterialTheme.colorScheme.tertiary
-        "LOW" -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+private fun PermissionStatusRow(
+    title: String,
+    detail: String,
+    enabled: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(38.dp),
+            shape = RoundedCornerShape(12.dp),
+            color = if (enabled) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.secondaryContainer,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    Icons.Filled.Security,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        if (enabled) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+            ) {
+                Text(
+                    "On",
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            OutlinedButton(onClick = onAction) { Text(actionLabel) }
+        }
     }
+}
+
+@Composable
+internal fun SecurityAssessmentCard(report: SecurityScanReport) {
+    val aiExplanation = report.checks.firstOrNull {
+        it.id == "ai-explanation" || it.title.contains("AI", ignoreCase = true)
+    }?.details
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                "${report.mode} · ${report.riskLevel}",
+                report.mode,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
-                color = riskColor,
             )
-            if (highFindings.isNotEmpty()) {
-                Text(
-                    "High risk is based on: ${highFindings.joinToString { it.title }}.",
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Text(
-                if (pending) {
-                    "Device and account checks complete; deep content analysis is pending."
-                } else {
-                    "Checks completed · ${report.completedAt}"
-                },
-                style = MaterialTheme.typography.bodySmall,
+            EmphasizedAiText(
+                aiExplanation?.takeIf(String::isNotBlank)?.let(::cleanAiDisplayText)
+                    ?: "${report.mode} analysis is not available.",
+                style = MaterialTheme.typography.bodyLarge,
             )
-            report.checks.forEach { check ->
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
-                    ) {
-                        Text(
-                            check.title,
-                            modifier = Modifier.weight(1f),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            check.status.name.replace('_', ' '),
-                            color = when (check.status) {
-                                SecurityCheckStatus.HIGH -> MaterialTheme.colorScheme.error
-                                SecurityCheckStatus.WARNING -> MaterialTheme.colorScheme.tertiary
-                                SecurityCheckStatus.UNAVAILABLE -> MaterialTheme.colorScheme.onSurfaceVariant
-                                else -> MaterialTheme.colorScheme.primary
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                    Text(check.details, style = MaterialTheme.typography.bodySmall)
-                    check.recommendation?.let {
-                        Text(
-                            "Next step: $it",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
         }
     }
 }

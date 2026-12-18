@@ -4,6 +4,9 @@ Cyvora provides a Supabase backend and a separate Laravel Super Admin panel.
 The Flutter regular-user client was removed on 2026-12-03; this repository no
 longer includes a user-facing app.
 
+Laravel is the canonical Super Admin application. The older Next.js
+admin implementation has been retired and its application source removed.
+
 ## Repository layout
 
 - [`supabase/`](supabase/) - Database migrations, Edge Functions, worker, and

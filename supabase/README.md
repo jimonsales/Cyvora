@@ -27,10 +27,18 @@ secrets through the Supabase Dashboard or an authenticated CLI session. Keep
 `SUPABASE_SERVICE_ROLE_KEY` server-side; never include it in client builds.
 Any future client must use only the project URL and publishable/anon key.
 
+The branded Supabase Auth invitation email is in
+[`templates/invite.html`](templates/invite.html) and is selected by
+[`config.toml`](config.toml) for local Auth. For hosted Auth, copy the HTML into
+Authentication > Email Templates > Invite user in the Supabase Dashboard. Keep
+the `{{ .ConfirmationURL }}` placeholder intact, and configure the Site URL and
+redirect allowlist separately to point invite links at the password setup page.
+
 AI providers remain disabled unless explicitly selected with a provider order,
-model ID, API key, and enabled flag. Configure at most one primary and one
-fallback. Verify current model availability, account terms, and pricing before
-enabling a provider. Ollama is intentionally excluded.
+model ID, API key, and enabled flag. Configure up to five providers in order:
+Gemini can be primary, with up to four configured providers tried when it is
+unavailable or quota-limited. Verify current model availability, account terms,
+and pricing before enabling a provider. Ollama is intentionally excluded.
 AI calls also fail closed unless positive global, per-user, and per-provider
 daily request limits are configured (up to 100,000 per limit). These are
 request-count limits, not currency/billing caps; configure provider-side spend

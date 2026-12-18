@@ -197,6 +197,9 @@
     <string name="scanner_paste_clipboard">Idikit gikan sa clipboard</string>
     <string name="scanner_optional_ai">Opsyonal nga AI analysis</string>
     <string name="scanner_ai_provider_notice">Nagdepende kini sa pagkaanaa sa provider sa server.</string>
+    <string name="scanner_manual_photo_privacy">Dinhi sa device ang pag-ila sa teksto. Dili i-upload ang hulagway; sa imong pag-tap sa Scan, ipadala ang nakuha nga teksto sa Cyvora. Kung gi-enable ang opsyonal nga AI, mahimo usab ipadala ang gipamubo nga teksto sa gi-configure nga AI provider. Dili analisahon ang mga detalye nga hulagway lamang.</string>
+    <string name="scanner_manual_content_privacy">Ipadala lang ang sulod sa Cyvora kon imong i-tap ang Scan. Mahimong ipaambit sa mga gi-configure nga provider ang gipamubo nga teksto kon gigamit ang opsyonal nga AI.</string>
+    <string name="scanner_manual_ai_notice">Gi-enable kini isip default: mahimong ipaambit sa mga gi-configure nga AI provider ang gipamubo nga scan text alang sa pagpasabot. I-off kini aron deterministic analysis lamang ang gamiton. Ayaw iapil ang mga password, one-time code, o detalye sa bayad.</string>
     <string name="scanner_queue_notice">Ibutang sa pila sa background ang lawom nga pagsusi. Mahimo nimong i-refresh o kanselahon ang naghulat nga trabaho.</string>
     <string name="scanner_local_demo_notice">Rules-based nga pagsusi ra ang lokal nga demo. Kinahanglan ang cloud backend alang sa AI ug queued full scan.</string>
     <string name="scanner_queue_full_analysis">I-queue ang kompletong pagsusi</string>

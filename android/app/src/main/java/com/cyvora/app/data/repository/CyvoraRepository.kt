@@ -38,6 +38,7 @@ interface CyvoraRepository {
     suspend fun markAlertRead(alertId: String)
     suspend fun family(): FamilyOverview
     suspend fun createFamily(name: String): FamilyOverview
+    suspend fun setFamilyReportSharing(enabled: Boolean)
     suspend fun removeFamilyMember(memberUserId: String)
     suspend fun revokeInvitation(familyId: String, email: String)
     suspend fun inviteMember(familyId: String, email: String, role: String): String

@@ -11,6 +11,7 @@ import com.cyvora.app.core.database.ScanJobEntity
 import com.cyvora.app.core.model.AlertDto
 import com.cyvora.app.core.model.AnalysisModuleDto
 import com.cyvora.app.core.model.AnalysisResult
+import com.cyvora.app.core.model.AiAnalysisDetails
 import com.cyvora.app.core.model.Dashboard
 import com.cyvora.app.core.model.DashboardScanDto
 import com.cyvora.app.core.model.IncidentDto
@@ -223,15 +224,32 @@ class CyvoraRepositoryImpl @Inject constructor(
             error("Push notifications require a hosted cloud account.")
         }
         if (enabled) {
-            val token = FirebaseMessaging.getInstance().token.await()
-            check(token.isNotBlank()) { "A push notification token is unavailable." }
-            api.cyvoraAction(
-                "register_notification_device",
-                buildJsonObject {
-                    put("platform", "ANDROID")
-                    put("pushToken", token)
-                },
+            val token = try {
+                FirebaseMessaging.getInstance().token.await()
+                    .trim()
+                    .takeIf(String::isNotBlank)
+            } catch (failure: Exception) {
+                throw IllegalStateException(
+                    "This device could not register with Google push notifications. Check Google Play services, internet access, and try again.",
+                    failure,
+                )
+            } ?: throw IllegalStateException(
+                "This device could not create a push notification registration.",
             )
+            try {
+                api.cyvoraAction(
+                    "register_notification_device",
+                    buildJsonObject {
+                        put("platform", "ANDROID")
+                        put("pushToken", token)
+                    },
+                )
+            } catch (failure: Exception) {
+                throw IllegalStateException(
+                    "The notification server could not register this device. Sign in again and retry.",
+                    failure,
+                )
+            }
         } else {
             api.cyvoraAction("disable_push_notifications")
         }
@@ -250,7 +268,7 @@ class CyvoraRepositoryImpl @Inject constructor(
                     put("input", input.trim())
                     put("useAi", useAi)
                 },
-            ).toAnalysisResult()
+            ).toAnalysisResult(toolName = typeLabel(type))
         }
         val response = api.intelligenceAction(
             type = type,
@@ -258,7 +276,42 @@ class CyvoraRepositoryImpl @Inject constructor(
             useAi = useAi,
             useUrlReputation = type == "url",
         )
-        return response.toAnalysisResult()
+        val result = response.toAnalysisResult(toolName = typeLabel(type))
+        if (!useAi) return result
+        if (result.aiAnalysis?.status == "available" &&
+            !result.aiAnalysis?.summary.isNullOrBlank()
+        ) return result
+
+        val fallback = runCatching {
+            val response = api.assistantChat(
+                buildJsonArray {
+                    add(
+                        buildJsonObject {
+                            put("role", "user")
+                            put(
+                                "content",
+                                "Give an easy-to-understand AI analysis for this ${type} scan. " +
+                                    "Classification=${result.classification}; risk=${result.riskLevel}; " +
+                                    "summary=${result.summary}; indicators=${result.indicators.joinToString("; ")}. " +
+                                    "Use 2-4 short sentences. Explain what the findings mean and give 3 practical next steps. " +
+                                    "Do not claim anything beyond the supplied findings.",
+                            )
+                        },
+                    )
+                },
+            )
+            val reply = response["reply"]?.stringOrNull()?.trim()
+                ?.takeIf { it.isNotBlank() && it.length <= 1800 }
+                ?: return@runCatching null
+            AiAnalysisDetails(
+                status = "available",
+                signals = result.indicators.take(5),
+                summary = reply,
+                recommendedActions = result.recommendations.take(5),
+            )
+        }.getOrNull()
+
+        return fallback?.let { result.copy(aiAnalysis = it) } ?: result
     }
 
     override suspend fun queueFullScan(
@@ -399,7 +452,7 @@ class CyvoraRepositoryImpl @Inject constructor(
             return localAction(
                 "get_scan_result",
                 buildJsonObject { put("scanId", scanId) },
-            ).toAnalysisResult()
+            ).toAnalysisResult(toolName = "Scan")
         }
         val record = supabase.from("scan_records")
             .select(columns = Columns.list("id,scan_type,risk_level,indicators,created_at")) {
@@ -433,6 +486,7 @@ class CyvoraRepositoryImpl @Inject constructor(
         }.orEmpty()
         return AnalysisResult(
             scanId = scanId,
+            toolName = typeLabel(record.scanType),
             classification = result?.classification ?: record.riskLevel.uppercase(),
             riskLevel = result?.riskLevel ?: record.riskLevel.uppercase(),
             confidence = result?.confidence,
@@ -480,10 +534,19 @@ class CyvoraRepositoryImpl @Inject constructor(
     }
 
     override suspend fun createFamily(name: String): FamilyOverview {
-        val fields = buildJsonObject { put("name", name.trim()) }
+        val fields = buildJsonObject {
+            put("name", name.trim())
+            put("shareReports", true)
+        }
         val response = if (isLocalApiMode()) localAction("create_family", fields)
         else api.cyvoraAction("create_family", fields)
         return decodeCreatedFamilyOverview(response)
+    }
+
+    override suspend fun setFamilyReportSharing(enabled: Boolean) {
+        val fields = buildJsonObject { put("enabled", enabled) }
+        if (isLocalApiMode()) localAction("set_family_report_sharing", fields)
+        else api.cyvoraAction("set_family_report_sharing", fields)
     }
 
     override suspend fun removeFamilyMember(memberUserId: String) {
@@ -561,12 +624,23 @@ class CyvoraRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun JsonObject.toAnalysisResult() = AnalysisResult(
+    private fun typeLabel(type: String): String = when (type.lowercase()) {
+        "url" -> "URL Scan"
+        "photo", "screenshot" -> "Photo/Screenshot Scan"
+        "message" -> "Message Scan"
+        "quick" -> "Quick Scan"
+        "full" -> "Full Scan"
+        else -> "Scan"
+    }
+
+    private fun JsonObject.toAnalysisResult(toolName: String = "Scan") = AnalysisResult(
         scanId = this["scan_id"]?.stringOrNull() ?: this["record_id"]?.stringOrNull(),
+        toolName = toolName,
         classification = this["classification"]?.stringOrNull() ?: "UNKNOWN",
         riskLevel = this["risk_level"]?.stringOrNull() ?: "UNKNOWN",
         confidence = this["confidence"]?.intOrNull(),
-        summary = this["analysis_summary"]?.stringOrNull()
+        summary = this["ai_analysis"]?.jsonObject?.get("summary")?.stringOrNull()
+            ?: this["analysis_summary"]?.stringOrNull()
             ?: this["summary"]?.stringOrNull()
             ?: this["explanation"]?.stringOrNull()
             ?: "The analysis completed without a summary.",
@@ -581,5 +655,8 @@ class CyvoraRepositoryImpl @Inject constructor(
                 it,
             )
         }.orEmpty(),
+        aiAnalysis = this["ai_analysis"]?.let {
+            dashboardResponseJson.decodeFromJsonElement(AiAnalysisDetails.serializer(), it)
+        },
     )
 }

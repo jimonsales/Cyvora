@@ -30,6 +30,18 @@ final class SupabaseAdminClient
     }
 
     /**
+     * @return array{url: bool, publishable_key: bool, service_role_key: bool}
+     */
+    public function configurationStatus(): array
+    {
+        return [
+            'url' => filled(config('services.supabase.url')),
+            'publishable_key' => filled(config('services.supabase.anon_key')),
+            'service_role_key' => filled(config('services.supabase.service_role_key')),
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function signIn(string $email, string $password): array

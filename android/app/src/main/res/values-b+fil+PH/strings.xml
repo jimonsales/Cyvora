@@ -197,6 +197,9 @@
     <string name="scanner_paste_clipboard">I-paste mula sa clipboard</string>
     <string name="scanner_optional_ai">Opsyonal na pagsusuri ng AI</string>
     <string name="scanner_ai_provider_notice">Depende ito sa availability ng provider sa server.</string>
+    <string name="scanner_manual_photo_privacy">Sa device na ito kinikilala ang text. Hindi ina-upload ang larawan; kapag pinindot mo ang Scan, ipinapadala sa Cyvora ang nakuhang text. Kung naka-enable ang opsyonal na AI, maaari ring ipadala sa mga naka-configure na AI provider ang pinaikling text. Hindi sinusuri ang mga detalyeng nasa larawan lamang.</string>
+    <string name="scanner_manual_content_privacy">Ipapadala lang ang content sa Cyvora kapag pinindot mo ang Scan. Maaaring ibahagi sa mga naka-configure na provider ang pinaikling text kapag ginamit ang opsyonal na AI.</string>
+    <string name="scanner_manual_ai_notice">Naka-enable bilang default: maaaring ibahagi sa mga naka-configure na AI provider ang pinaikling scan text para sa paliwanag. I-off ito para deterministic analysis lang ang gamitin. Huwag isama ang password, one-time code, o detalye ng bayad.</string>
     <string name="scanner_queue_notice">Naka-queue sa background ang masusing pagsusuri. Maaari mong i-refresh o kanselahin ang naghihintay na trabaho.</string>
     <string name="scanner_local_demo_notice">Rules-based na pagsusuri lang ang demo na ito. Kailangan ng cloud backend para sa AI at queued full scan.</string>
     <string name="scanner_queue_full_analysis">I-queue ang buong pagsusuri</string>

@@ -14,7 +14,15 @@ class PublicSubmissionApiTest extends TestCase
     {
         $this->getJson('/api/public/health')
             ->assertOk()
-            ->assertExactJson(['status' => 'ok']);
+            ->assertJson([
+                'status' => 'ok',
+                'database' => 'ok',
+                'supabase' => [
+                    'url' => true,
+                    'publishable_key' => true,
+                    'service_role_key' => true,
+                ],
+            ]);
     }
 
     public function test_feedback_can_be_submitted_and_status_is_private(): void

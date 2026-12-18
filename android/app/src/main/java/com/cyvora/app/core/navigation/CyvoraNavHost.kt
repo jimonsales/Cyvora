@@ -1,9 +1,6 @@
 package com.cyvora.app.core.navigation
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
@@ -232,12 +229,9 @@ fun CyvoraNavHost(
         bottomBar = {
             if (currentRoute in mainRoutes) {
                 NavigationBar(
-                    modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                        .height(76.dp)
-                        .clip(RoundedCornerShape(22.dp)),
+                    modifier = Modifier.padding(bottom = 0.dp),
                     containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-                    tonalElevation = 12.dp,
+                    tonalElevation = 3.dp,
                 ) {
                     bottomItems.forEach { item ->
                         val selected = entry?.destination?.hierarchy?.any {
@@ -396,7 +390,7 @@ fun CyvoraNavHost(
             composable(CyvoraRoutes.QUICK_SCAN) {
                 ScannerScreen(
                     autoStart = true,
-                    showQuickResultsOnly = true,
+                    showQuickResultsOnly = false,
                     onOpenResult = { scanId ->
                         if (scanId == null) navController.navigate(CyvoraRoutes.HISTORY)
                         else navController.navigate("${CyvoraRoutes.RESULT}/$scanId")

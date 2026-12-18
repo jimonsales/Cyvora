@@ -5,6 +5,8 @@ import com.cyvora.app.core.database.ScamFindingDao
 import com.cyvora.app.core.database.ScamFindingEntity
 import com.cyvora.app.core.database.ScanJobEntity
 import com.cyvora.app.core.datastore.UserPreferences
+import com.cyvora.app.core.model.AiAnalysisDetails
+import com.cyvora.app.core.model.AnalysisResult
 import com.cyvora.app.core.model.ScanRecordDto
 import com.cyvora.app.data.repository.CyvoraRepository
 import io.mockk.coEvery
@@ -200,6 +202,64 @@ class ScannerViewModelTest {
     }
 
     @Test
+    fun manualScanReturnsOnlyContentAnalysisAndRequestsOptionalAi() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = mockk<CyvoraRepository>()
+            val findingDao = mockk<ScamFindingDao>()
+            val backgroundAccess = mockk<BackgroundScanAccess>()
+            val installedAppRiskScanner = mockk<InstalledAppRiskScanner>()
+            val userPreferences = mockk<UserPreferences>()
+            configureSecuritySources(
+                repository,
+                findingDao,
+                backgroundAccess,
+                installedAppRiskScanner,
+                userPreferences,
+            )
+            val content = "Verify your account at https://example.test"
+            val expected = AnalysisResult(
+                scanId = "manual-scan-1",
+                classification = "SUSPICIOUS",
+                riskLevel = "MEDIUM",
+                confidence = 82,
+                summary = "The message contains an unverified account request.",
+                indicators = listOf("Account verification request"),
+                recommendations = listOf("Verify through the official app."),
+                createdAt = "2026-12-16T00:00:00Z",
+                aiAnalysis = AiAnalysisDetails(
+                    status = "available",
+                    provider = "groq",
+                    providersTried = listOf("gemini", "groq"),
+                    signals = listOf("Urgent or coercive language"),
+                    summary = "The message asks you to verify an account using an unverified link.",
+                    recommendedActions = listOf("Open the official app instead."),
+                ),
+            )
+            coEvery { repository.quickScan("message", content, true) } returns expected
+
+            val viewModel = ScannerViewModel(
+                repository,
+                findingDao,
+                backgroundAccess,
+                installedAppRiskScanner,
+                userPreferences,
+            )
+            viewModel.manualScan("message", content, useAi = true)
+            advanceUntilIdle()
+
+            assertEquals(expected, viewModel.state.value.result)
+            assertNull(viewModel.state.value.securityReport)
+            coVerify(exactly = 1) { repository.quickScan("message", content, true) }
+            coVerify(exactly = 0) { repository.dashboard() }
+            coVerify(exactly = 0) { repository.saveSecurityScanReport(any()) }
+            coVerify(exactly = 0) { findingDao.recentSince(any(), any()) }
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun historyLoadsSecurityReportsWhenLegacyScanHistoryFails() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -306,6 +366,8 @@ class ScannerViewModelTest {
             )
             coEvery { repository.explainSecurityReport(any()) } throws
                 IllegalStateException("The AI assistant is not configured.")
+            coEvery { repository.scanHistory() } returns emptyList()
+            coEvery { repository.securityScanHistory() } returns emptyList()
 
             val viewModel = ScannerViewModel(
                 repository,

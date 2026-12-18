@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: cyvora-web
+    name: cyvora-administrator
     runtime: docker
     plan: starter
     region: singapore

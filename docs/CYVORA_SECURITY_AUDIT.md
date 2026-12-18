@@ -40,8 +40,10 @@ were confirmed.
   require a verified matching email on consumption.
 - Analysis request bodies are bounded. Deterministic checks remain available
   when optional AI providers are unavailable.
-- AI provider calls are opt-in, limited to a primary and at most one fallback,
-  require bounded request limits, and use validated structured responses.
+- AI provider calls are opt-in, limited to a primary and at most four ordered
+  fallbacks, require bounded request limits, and use validated structured
+  responses. Provider quota exhaustion advances to the next selected provider;
+  global and user-level limits still stop routing.
 - Private/reserved network destinations are excluded from external reputation
   checks.
 

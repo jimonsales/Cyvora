@@ -162,6 +162,45 @@ data/actions still use Supabase. The new MySQL schema and public-submission
 API are partial; this hosting recipe does not complete the application
 replatform or make MySQL the source of truth.
 
+## 3b. Host Laravel on Render with Supabase
+
+The root [`render.yaml`](../render.yaml) Blueprint and
+[`laravel/Dockerfile`](../laravel/Dockerfile) provide a single-instance
+Laravel web service. The Blueprint uses Render's Singapore region, a paid
+Starter plan, and the Render-provided `onrender.com` address unless a custom
+domain is configured. Review Render's current pricing and choose a region
+close to the Supabase database before creating the service. No Render service
+or Supabase migration has been created by this repository configuration.
+
+1. Connect the repository to Render and create a Blueprint from `render.yaml`.
+   Automatic deploys are disabled until explicitly enabled. Set the required
+   `sync: false` variables in Render, never in the repository:
+   - `DB_URL`: Supabase PostgreSQL connection string, with SSL enabled. Use the
+     appropriate Supabase connection option for Render's network.
+   - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABASE_SECRET_KEYS`:
+     the project URL and server-side key maps. Keep the secret key map private.
+   - `SUPER_ADMIN_PASSWORD_RESET_REDIRECT_URL`: the exact HTTPS Render service
+     URL plus `/admin/password/reset`.
+2. Render generates and stores `APP_KEY`; do not replace it on later deploys.
+   `APP_URL` falls back to Render's `RENDER_EXTERNAL_URL`. If a custom domain
+   is added, set `APP_URL` to that HTTPS origin.
+3. Add the exact password-reset redirect URL to the Supabase Auth redirect
+   allow list. Verify Admin sign-in, MFA, and password recovery after deploy.
+4. On service start, the container runs only the public-submission table
+   migrations. The PostgreSQL migration enables RLS and revokes browser/API
+   role access to those tables; Laravel accesses them through the server-only
+   database connection. The health check at `/api/public/health` verifies
+   database connectivity. Do not replace the scoped migration command with
+   an unrestricted migration until every migration has been reviewed for the
+   target Supabase database.
+5. The initial Blueprint uses file-backed sessions and cache on one instance.
+   Deploys/restarts invalidate admin sessions and reset rate-limit counters.
+   Configure shared durable session/cache storage before scaling horizontally.
+
+The Android download is intentionally not linked until an owner-approved,
+production-signed APK is available. The repository currently has no verified
+release signing identity or current signed release artifact.
+
 ## 4. Provision and verify the first administrator
 
 1. Create or identify an existing email-confirmed Supabase Auth account.

@@ -4,6 +4,14 @@ export function isValidVersion(value: string, maxLength: number): boolean {
     /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value);
 }
 
+export function isValidMultilineText(value: unknown, maxLength: number): value is string {
+  if (typeof value !== "string") return false;
+  const text = value.trim();
+  return text.length > 0 &&
+    text.length <= maxLength &&
+    !/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/.test(text);
+}
+
 export function isValidFutureExpiration(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const match = value.match(

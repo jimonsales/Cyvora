@@ -41,11 +41,11 @@ return [
         'url' => env('SUPABASE_URL'),
         'anon_key' => SupabaseApiKeyResolver::resolve(
             env('SUPABASE_PUBLISHABLE_KEYS'),
-            env('SUPABASE_ANON_KEY'),
+            env('SUPABASE_PUBLISHABLE_KEY', env('SUPABASE_ANON_KEY')),
         ),
         'service_role_key' => SupabaseApiKeyResolver::resolve(
             env('SUPABASE_SECRET_KEYS'),
-            env('SUPABASE_SERVICE_ROLE_KEY'),
+            env('SUPABASE_SECRET_KEY', env('SUPABASE_SERVICE_ROLE_KEY')),
         ),
         'timeout' => (int) env('SUPABASE_TIMEOUT', 15),
         'connect_timeout' => (int) env('SUPABASE_CONNECT_TIMEOUT', 5),

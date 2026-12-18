@@ -1,11 +1,12 @@
 # Cyvora provider and capability status
 
-Status reflects repository code and local tests as of 2026-12-03. Provider
-credentials and runtime model settings were not read. No live provider calls
-were made. Outcomes noted as previously reported are unverified and were not
-reproduced during this review. The end-user Flutter client was removed from
-the repository; backend APIs may be called only by a separately implemented
-client.
+Status reflects repository code, local tests, and public model catalogs as of
+2026-12-16. Provider credentials and deployed runtime settings were not read.
+No authenticated/live provider calls were made; listed model IDs are public
+catalog candidates, not confirmation of account access. Outcomes noted as
+previously reported are unverified and were not reproduced during this review.
+The end-user Flutter client was removed from the repository; backend APIs may
+be called only by a separately implemented client.
 
 User-approved privacy scope for this implementation: keep screenshot processing
 to on-device OCR text, use reviewed indicators and hashes only for intelligence,
@@ -15,9 +16,9 @@ and keep Ollama excluded.
 
 | Provider | Configured model | Configuration status | Last verified test status | Failure reason, if any | Required action |
 |---|---|---|---|---|---|
-| Google Gemini | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan had no validated response; not reproduced | In approved staging, verify selected model, authentication, and structured response; set a provider request limit. |
-| Groq | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan had no validated response; not reproduced | In approved staging, verify selected model, authentication, and structured response; set a provider request limit. |
-| OpenRouter | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan reported an invalid response; not reproduced | Verify current model route and response format in staging; set a provider request limit. |
+| Google Gemini | `gemini-3.5-flash-lite` (public catalog candidate) | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Account access not verified | Verify model access, authentication, and structured response in staging; set a provider request limit. |
+| Groq | `openai/gpt-oss-20b` (public catalog candidate) | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Account access not verified | Verify model access, authentication, and structured response in staging; set a provider request limit. |
+| OpenRouter | `openai/gpt-oss-20b` (public catalog candidate) | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Account access not verified | Verify model route, authentication, and response format in staging; set a provider request limit. |
 | Mistral AI | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan said not configured; not independently checked | Configure only if selected; verify the model and structured response in staging. |
 | Cloudflare Workers AI | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan reported a retired model; not reproduced | Choose a currently supported account model and verify in staging. |
 | SambaNova Cloud | Not disclosed; runtime secrets not inspected | UNKNOWN | Mocked adapter behavior only; live response NOT TESTED | Prior user-reported scan reported billing required; not reproduced | Confirm account billing and model access before enabling. |
@@ -28,10 +29,11 @@ and keep Ollama excluded.
 | Ollama | Not applicable | DISABLED by requirement | NOT TESTED; excluded from routing | Not applicable | Keep disabled and do not add local-model dependencies. |
 
 AI routing now requires an explicit `AI_PROVIDER_ORDER`, an API key, and a
-provider-selected model ID. It calls at most the selected primary and one
-optional fallback; API keys alone do not activate providers. The fallback can
-be disabled with `AI_FALLBACK_ENABLED=false`, and per-provider disable flags
-remain available. Calls use bounded timeouts and validated JSON output. Valid
+provider-selected model ID. It calls the selected primary and, when needed,
+tries up to four configured fallbacks in order; API keys alone do not activate
+providers. The fallback can be disabled with `AI_FALLBACK_ENABLED=false`, and
+per-provider disable flags remain available. Calls use bounded timeouts and
+validated JSON output. Valid
 summaries are retained when optional fields differ from the expected format;
 unrecognized signal labels and malformed actions are discarded. There is no
 provider dollar-spend budget. Server-side controls reserve daily request counts atomically across global,
@@ -54,19 +56,19 @@ Repository migrations record provider duration and status and define the
 migrations define the `ai_provider_health` view with daily AI request counts,
 latest status/latency, and circuit state. Both views are restricted to
 `service_role`; deployment is unverified, and neither view is an administrator
-UI or a live credential test. The circuit breaker
-opens after three consecutive provider failures for 15 minutes; only one
-half-open probe is allowed for 90 seconds after cooldown. Accounting failures,
-an open circuit, and provider HTTP 429 responses stop fallback routing, so a
-failed or quota-limited primary does not consume another provider's quota.
-Deterministic analysis also skips optional AI when verified threat intelligence
-already establishes a malicious result. Other fallback calls may still send
-minimized scan data to a second selected provider.
+UI or a live credential test. The circuit breaker opens after three consecutive provider failures for 15
+minutes; only one half-open probe is allowed for 90 seconds after cooldown.
+Provider-specific budget exhaustion, an open circuit, and provider HTTP 429
+responses skip to the next selected provider. Global/user budget denials,
+cooldowns, duplicate requests, concurrency limits, and accounting failures
+still stop routing. Deterministic analysis also skips optional AI when verified
+threat intelligence already establishes a malicious result. Fallback calls
+may send minimized scan data to another selected provider.
 HTTP 402, 404, and 410 responses now identify billing, missing-model/endpoint,
-and retired-model failures separately. There are no code-default model IDs;
-configure each selected provider's `*_MODEL` value only after reviewing its
-current model catalog. Compatibility, plan availability, and pricing still
-require independent verification.
+and retired-model failures separately. The environment template suggests
+publicly listed model IDs but does not guarantee account entitlement,
+compatibility, plan availability, or pricing. Verify these in each provider's
+dashboard before enabling AI.
 
 ## URL intelligence
 

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -138,6 +139,7 @@ fun ManualScanScreen(
     val isPhotoScan = scanType == "photo"
     val isUrlScan = scanType == "url"
     val analysisType = if (isUrlScan) "url" else "message"
+    var useAi by rememberSaveable(scanType) { mutableStateOf(true) }
     val title = when {
         isPhotoScan -> "Photo or screenshot scan"
         isUrlScan -> "URL scan"
@@ -228,7 +230,7 @@ fun ManualScanScreen(
             }
             item {
                 LocalizedText(
-                    "Text recognition runs on this device. The image is not uploaded; when you tap Scan, the extracted text is sent to Cyvora for scam analysis. Image-only visual details are not analyzed.",
+                    "Text recognition runs on this device. The image is not uploaded; when you tap Scan, extracted text is sent to Cyvora. If optional AI is enabled, minimized text may also be sent to configured AI providers. Image-only visual details are not analyzed.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
@@ -236,10 +238,32 @@ fun ManualScanScreen(
         } else {
             item {
                 LocalizedText(
-                    "The content is sent to Cyvora's analysis service only when you tap Scan.",
+                    "The content is sent to Cyvora only when you tap Scan. Optional AI analysis may share minimized text with configured providers.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
+            }
+        }
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.large,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = useAi, onCheckedChange = { useAi = it })
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        LocalizedText("Optional AI analysis", fontWeight = FontWeight.SemiBold)
+                        LocalizedText(
+                            "Enabled by default: minimized scan text may be shared with configured AI providers for an explanation. Turn this off to use deterministic analysis only. Never include passwords, one-time codes, or payment details.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         }
         item {
@@ -266,7 +290,7 @@ fun ManualScanScreen(
         }
         item {
             Button(
-                onClick = { viewModel.quickScan(analysisType, input, useAi = false) },
+                onClick = { viewModel.manualScan(analysisType, input, useAi) },
                 enabled = input.isNotBlank() && !state.loading && !isRecognizing,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -276,9 +300,6 @@ fun ManualScanScreen(
         }
         state.error?.let { error ->
             item { LocalizedText(error, color = MaterialTheme.colorScheme.error) }
-        }
-        state.securityReport?.let { report ->
-            item { SecurityAssessmentCard(report) }
         }
         state.result?.let { result ->
             item { AnalysisCard(result) }

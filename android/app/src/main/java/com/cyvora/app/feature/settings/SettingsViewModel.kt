@@ -100,6 +100,8 @@ class SettingsViewModel @Inject constructor(
                 _state.value = _state.value.copy(
                     settings = repository.dashboard().settings,
                     loading = false,
+                    notice = if (enabled) "Push notifications enabled on this device."
+                    else "Push notifications disabled on this device.",
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled

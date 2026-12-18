@@ -24,15 +24,18 @@ This is not a penetration test or a claim of production certification.
   lookups. DNS/TLS checks do not fetch the submitted page or follow redirects.
 - Optional AI and URL reputation calls are user-selected. AI routing requires
   explicit provider/model selection and limits a scan to one primary and at
-  most one fallback. Provider output is validated before use. Local
-  pushed code adds fail-closed global, per-user, and per-provider daily request
+  most four ordered fallbacks. Provider-specific quota exhaustion, open
+  circuits, and HTTP 429 responses advance to the next selected provider;
+  global/user limits and request accounting failures still stop routing.
+  Provider output is validated before use. Local
+  code adds fail-closed global, per-user, and per-provider daily request
   limits, a provider circuit breaker, user cooldowns, HMAC-based duplicate
-  suppression, and provider concurrency leases. It stops fallback after
-  circuit-open or HTTP 429 responses and skips optional AI when verified threat
-  intelligence is sufficient. Migration deployment and PostgreSQL execution
-  are unverified. Migration 004 defers dedupe writes until quota reservation
-  succeeds, and the provider adapter now preserves scan reservation IDs for
-  completion accounting. Request counts do not limit dollar spend.
+  suppression, and provider concurrency leases. Global/user limits,
+  cooldowns, and accounting failures stop fallback. Verified threat
+  intelligence can skip optional AI. Migration deployment and PostgreSQL
+  execution are unverified. Migration 004 defers dedupe writes until quota
+  reservation succeeds, and the provider adapter preserves scan reservation
+  IDs for completion accounting. Request counts do not limit dollar spend.
 - Startup diagnostics log fixed phase labels and an exception type, not the
   exception message, token, URL, or user content.
 - Android notification previews are collected only after explicit local

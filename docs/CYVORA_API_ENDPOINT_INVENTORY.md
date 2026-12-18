@@ -94,6 +94,10 @@ All routes are under `/admin`, receive the admin security-header middleware, and
 | `POST /admin/deletion-requests/{requestId}/review` | `decision` (`approved`/`rejected`), matching `confirmation` | `users.delete.review`, recent reauthentication; requester/target cannot approve |
 | `POST /admin/deletion-requests/{requestId}/execute` | `email_confirmation`, `confirmation: DELETE ACCOUNT` | `users.delete.review`, recent reauthentication; approved independent request required |
 | `GET /admin/families`, `GET /admin/families/{familyId}` | Family directory/details; family ID must be UUID | `families.view` |
+| `POST /admin/families` | `name`, verified `owner_email`, `share_reports` (`true`/`false`) | `families.manage` (Super Admin only), recent reauthentication |
+| `POST /admin/families/{familyId}/update` | `name`, `share_reports` (`true`/`false`) | `families.manage`, recent reauthentication |
+| `POST /admin/families/{familyId}/delete` | exact `family_name_confirmation`, `confirmation: DELETE FAMILY` | `families.manage`, recent reauthentication |
+| `POST /admin/families/{familyId}/invite` | `email`, `role` (`GUARDIAN`, `ADULT_MEMBER`, `CHILD_MEMBER`) | `families.manage`, recent reauthentication; requires configured email delivery |
 | `POST /admin/family-invitations/{invitationId}/revoke` | `confirmation: REVOKE` | `families.invites.revoke`, recent reauthentication |
 | `GET /admin/scans`, `GET /admin/reports` | Scan metadata and privacy-conscious report metadata | `scans.view` |
 | `GET /admin/intelligence` | Trusted-example queue and datasets | `intelligence.view` |
@@ -105,6 +109,7 @@ All routes are under `/admin`, receive the admin security-header middleware, and
 | `GET /admin/security`, `GET /admin/audit-logs` | Security events and administrative audit log | `audit.view` |
 | `GET /admin/admins` | Administrator directory | `admins.manage` |
 | `POST /admin/admins/role` | `email`, `role`, `email_confirmation` | `admins.manage` (Super Admin only), recent reauthentication; self-change denied |
+| `POST /admin/admins/{userId}/revoke-role` | `email_confirmation`, `confirmation: REVOKE ADMIN ROLE` | `admins.manage`, recent reauthentication; self-revoke and removing the last Super Admin are denied |
 
 Administrative route throttles: general admin access 30/minute/IP; login 5/minute/email+IP; MFA 5/minute/IP; password reset 3/minute/email+IP.
 
